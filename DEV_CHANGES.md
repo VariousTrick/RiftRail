@@ -6,6 +6,38 @@
 > [EN] Note: This file is used to record every change during the unreleased development phase.
 > Rules: Append new changes to the very top (reverse chronological order), including the date, modified files, and details of the changes. You can write in any language (English, Chinese, etc.); others will use translation tools to read it.
 
+## 2026-12-08（v0.14.5：通知纯图标转换、默认图标兜底与改名富文本白名单修复）
+
+**改动摘要**：统一聊天通知与拓扑查询的传送门图标展示为纯图片格式（`[img=...]`）；为无自定义图标的传送门补齐默认图标兜底；在改名解析入口增加图标类型白名单校验，修复 `[color=...]` 等排版标签被误吞为图标导致的 GUI 标题栏与聊天通知异常。
+
+### 问题背景与目标
+
+1. **聊天通知富文本链接干扰**：聊天框中 `[item=...]`、`[fluid=...]` 等标签会渲染为带方括号的可点击百科链接，在配对/物流/拓扑通知中显得杂乱且易误触，需在纯展示层转换为 `[img=...]`。
+2. **默认建筑图标缺失**：拓扑查询与部分通知此前仅读取 `portaldata.name`，导致未设置自定义 `icon` 的默认命名建筑在通知中缺少图标。
+3. **非图标富文本标签误吞问题**：`Logic.update_name` 与 `Logic.on_entity_renamed` 原先泛匹配开头 `[xxx=yyy]`，会把 `[color=red]主站[/color]` 中的 `[color=red]` 误当作图标存入 `portaldata.icon`，导致 GUI 标题栏无闭合标签整行变红、聊天打印残留 `[/color]`。
+
+### 具体改动
+
+- `RiftRail/scripts/util.lua`
+  - 新增 `Util.is_richtext_icon_type(kind)`：限定仅识别 `item`、`fluid`、`virtual-signal`（兼容 `virtual`）、`entity`、`recipe`、`technology`、`equipment`、`tile` 图标标签，排除 `color`、`font`、`gps` 等标签。
+  - 新增 `Util.richtext_to_img(text)`：将消息文本中的图标标签转换为 `[img=<type>.<name>]`（保留 `[color=...]`、`[gps=...]` 等标签原样不变）。
+  - 新增 `Util.build_portal_display_name(portaldata, as_img)`：统一门户展示名拼接；当 `portaldata.icon` 为空或非合法图标类型时，与 GUI 规则一致在最前面补充默认传送门图标。
+- `RiftRail/scripts/logic.lua`
+  - 抽离共用辅助函数 `apply_parsed_portal_name`，统一 `Logic.update_name` 与 `Logic.on_entity_renamed` 的解析逻辑并接入 `Util.is_richtext_icon_type` 白名单校验。
+  - 将 `build_display_name`、模式更新通知与默认出口设置通知统一接入 `Util.build_portal_display_name(..., true)`。
+  - 在 `Logic.get_paired_portals` 中保持原有 `name` 字段不变以兼容外部 `remote` 调用，并新增 `display_name` 字段。
+- `RiftRail/scripts/notifier.lua`
+  - 将 `build_display_name` 委托给 `Util.build_portal_display_name(portaldata, true)`，消除重复实现。
+  - 更新 `Notifier.print_paired_portals`，优先使用 `display_name` 进行聊天框输出。
+- `RiftRail/changelog.txt`
+  - 推进版本记录至 `0.14.5`。
+
+### 行为边界与性能说明
+
+- 不推进 `info.json` 版本号，严格保持当前 `0.14.4`。
+- 所有改动仅在改名、模式切换、配对/物流通知及手动查询等低频交互路径触发，不进入 `on_tick` / `on_nth_tick` 或列车传送热路径，对游戏运行时 UPS 无影响。
+- 所有修改的 Lua 脚本已通过 `luac -p` 语法校验与 `lua -e` 单元测试。
+
 ## 2026-11-16（v0.14.4：传送门配对拓扑远程查询接口、GUI快捷打印与通知中心解耦）
 
 **改动摘要**：新增传送门配对拓扑远程查询与本地化打印接口（`get_paired_portals` / `print_paired_portals`）；在控制核心 GUI 运行模式行新增快捷打印按钮并注册自定义 `riftrail-chat-icon` 精灵图；将文本格式化与聊天打印抽离至 `Notifier` 保持 `Logic` 纯粹性；修复实体与数据表多类型参数防御性解析。
