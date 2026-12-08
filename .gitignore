@@ -1,2 +1,5 @@
 # Symlinks
 ./.
+
+# Local VS Code debug configurations
+**/.vscode/launch.json
