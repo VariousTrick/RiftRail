@@ -6,16 +6,16 @@
 
 -   [ ] Develop a complete GUI overhaul (Targeting v1.0.0).
 -   [ ] Research and implement technology unlocks for Many-to-One and One-to-Many features.
--   [ ] Add sound and visual effects for teleportation events.
 -   [ ] Add an optional setting to make teleportation consume electricity.
 -   [ ] (Advanced) Draw connection lines between portals on the map view.
 -   [ ] (Advanced) Display the portal network topology on the minimap.
 -   [ ] Add blueprint support for links to auto-restore connections when pasting paired portals.
 -   [ ] Expand the in-game Tips & Tricks/Factoriopedia content with a dedicated "UPS Optimization Guide".
--   [ ] Add visual status indicators (e.g., lights) for portals to show idle/active states.
 -   [ ] Apply different textures, building coatings, or core styles based on the current planet (Space Age integration).
 -   [ ] Replace current AI-generated textures with high-quality custom art (Milestone for v1.0.0 release).
 -   [ ] Introduce technology upgrades to increase the maximum allowed paired targets (currently hardcoded to 5).
+-   [ ] (Low Priority) Add sound and visual effects for teleportation events (without impacting UPS).
+-   [ ] (Low Priority) Add visual status indicators (e.g., lights) for portals to show idle/active states.
 
 
 ---
@@ -63,15 +63,15 @@
 
 -   [ ] 制作一套全新的 GUI（迈向 1.0.0 版本）。
 -   [ ] 研究并实装用于解锁“多对一”和“一对多”功能的科技。
--   [ ] 为传送事件添加音效和视觉特效。
 -   [ ] 添加一个可选设置，使传送消耗电力或其他资源。
 -   [ ] (高级) 在地图视图上绘制已连接传送门之间的连线。
 -   [ ] (高级) 在小地图上显示传送网络拓扑。
 -   [ ] 新增蓝图保存配对关系功能，支持在复制粘贴时自动恢复传送门之间的连接。
--   [ ] 为传送门添加工作状态指示灯（如空闲、激活等视觉反馈）。
 -   [ ] 在不同的星球使用不同的贴图、建筑涂装或核心样式（支持 SA 太空时代）。
 -   [ ] 用高质量的自定义贴图替换目前的 AI 生成贴图（完成此项即可发布 1.0.0 正式版）。
 -   [ ] 引入科技升级，用于提升建筑可配对的目标数量上限（目前硬编码限制为 5）。
+-   [ ] (低优先级) 为传送事件添加不影响 UPS 性能的音效和视觉特效。
+-   [ ] (低优先级) 为传送门添加工作状态指示灯（如空闲、激活等视觉反馈）。
 
 ---
 
