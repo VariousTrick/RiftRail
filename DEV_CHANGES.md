@@ -29,6 +29,22 @@
 - 不推进 `info.json` 与 `changelog.txt` 版本号。
 - 已通过全项目 `luac -p` 语法检查；未在本环境启动 Factorio 实机运行。
 
+## 2026-12-08（清理：移除 AssemblyWagon 兼容模块及相关引用）
+
+**改动摘要**：不再兼容 AssemblyWagon 模组，彻底删除 `scripts/compat/aw.lua` 及 `control.lua`、`teleport.lua`、`types/modules.annotations.lua` 中的相关引用与类型定义，减少每节车厢克隆时的多余空调用。
+
+### 具体改动
+
+- 删除 `RiftRail/scripts/compat/aw.lua`。
+- `RiftRail/control.lua`：移除 `AWCompat` 的模块加载、初始化与对 `Teleport` 的注入。
+- `RiftRail/scripts/teleport.lua`：移除 `AwCompat` 依赖及车厢克隆后的 `AwCompat.on_car_replaced` 调用。
+- `types/modules.annotations.lua`：移除 `AwCompatModule` 与 `TeleportDeps.AwCompat` 类型注解。
+
+### 行为边界
+
+- 按要求不修改 `RiftRail/changelog.txt` 与 `info.json`。
+- 已通过全项目 `luac -p` 语法检查与全局残留引用检索；未在本环境启动 Factorio 实机运行。
+
 ## 2026-12-08（v0.14.5 补充：出口侧列车传送中途被拆解时的编组完整性守卫）
 
 **改动摘要**：在 `scripts/teleport.lua` 中引入 `expected_exit_count` 计数与 `is_exit_consist_intact` 校验，防止列车在传送中途出口侧车厢被拆除或摧毁时继续往出口生成车厢，确保安全中止传送并销毁引导车。

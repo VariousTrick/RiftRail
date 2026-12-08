@@ -97,8 +97,6 @@ local State = nil
 local Util = nil
 ---@type ScheduleModule
 local Schedule = nil
----@type AwCompatModule
-local AwCompat = nil
 ---@type table
 local Math = nil
 ---@type table
@@ -114,7 +112,6 @@ function Teleport.init(deps)
     Math = deps.Math
     Factory = deps.Factory
     TeleportUtils = deps.TeleportUtils
-    AwCompat = deps.AwCompat
     if deps.Events then
         Events = deps.Events
     end
@@ -694,10 +691,6 @@ function Teleport.process_transfer_step(entry_portaldata, exit_portaldata)
 
     if not new_car then
         return
-    end
-
-    if AwCompat.on_car_replaced then
-        AwCompat.on_car_replaced(car, new_car)
     end
 
     -- 转移时刻表与保存索引
