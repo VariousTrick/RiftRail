@@ -7,6 +7,8 @@ local Builder = {}
 local flib_util = nil
 ---@type StateModule
 local State = nil
+local Logic = nil
+local Util = nil
 
 ---@param deps table
 function Builder.init(deps)
