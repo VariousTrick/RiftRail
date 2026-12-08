@@ -8,11 +8,9 @@
 -   [ ] Research and implement technology unlocks for Many-to-One and One-to-Many features.
 -   [ ] Add sound and visual effects for teleportation events.
 -   [ ] Add an optional setting to make teleportation consume electricity.
--   [ ] Add a statistics counter for "Total Trains Teleported" in the GUI.
 -   [ ] (Advanced) Draw connection lines between portals on the map view.
 -   [ ] (Advanced) Display the portal network topology on the minimap.
 -   [ ] Add blueprint support for links to auto-restore connections when pasting paired portals.
--   [ ] Add a debug/performance profiling mode to display the current "active list" count for UPS monitoring.
 -   [ ] Expand the in-game Tips & Tricks/Factoriopedia content with a dedicated "UPS Optimization Guide".
 -   [ ] Add visual status indicators (e.g., lights) for portals to show idle/active states.
 -   [ ] Apply different textures, building coatings, or core styles based on the current planet (Space Age integration).
@@ -41,6 +39,10 @@
 -   [x] Optimized the file structure and recipe balancing across various mod environments (SA, SE, K2, SE+K2) - Special thanks to Ldmf for this contribution!
 -   [x] Added Informatron documentation and native Tips & Tricks integration.
 -   [x] Added per-portal operation archive / telemetry tracking in the GUI.
+-   [x] Added a statistics counter for "Total Trains Teleported" in the GUI.
+-   [x] Added runtime-configurable debug commands (`/rr-prof` one-click profiler and `/rr-cs2` route cache viewer) with zero idle overhead.
+-   [x] Overhauled cross-surface logistics notifications (aggregated summaries, pure `[img=...]` icon display, and rich-text rename whitelist fix) and added remote topology query/print APIs.
+-   [x] Added exit consist integrity guard during mid-transfer carriage removal.
 -   [x] Optimized the teleport system to stay dormant when no transfer task is active, reducing idle UPS cost.
 -   [x] Improved old-save stability, destroy tracking, and migration reliability.
 
@@ -63,11 +65,9 @@
 -   [ ] 研究并实装用于解锁“多对一”和“一对多”功能的科技。
 -   [ ] 为传送事件添加音效和视觉特效。
 -   [ ] 添加一个可选设置，使传送消耗电力或其他资源。
--   [ ] 在 GUI 中为“累计传送列车”添加一个统计计数器。
 -   [ ] (高级) 在地图视图上绘制已连接传送门之间的连线。
 -   [ ] (高级) 在小地图上显示传送网络拓扑。
 -   [ ] 新增蓝图保存配对关系功能，支持在复制粘贴时自动恢复传送门之间的连接。
--   [ ] 添加调试/性能监控模式，在界面上显示当前“活跃列表”中的传送门数量，方便监控 UPS 状态。
 -   [ ] 为传送门添加工作状态指示灯（如空闲、激活等视觉反馈）。
 -   [ ] 在不同的星球使用不同的贴图、建筑涂装或核心样式（支持 SA 太空时代）。
 -   [ ] 用高质量的自定义贴图替换目前的 AI 生成贴图（完成此项即可发布 1.0.0 正式版）。
@@ -95,6 +95,10 @@
 -   [x] 添加对信息稽器人模组的支持，可在其中查看模组使用说明。
 -   [x] 添加游戏原生“提示与技巧 (Tips & Tricks)”系统集成。
 -   [x] 为 GUI 增加每个传送门的运行档案 / 遥测统计能力。
+-   [x] 在 GUI 中为“累计传送列车”添加统计计数器。
+-   [x] 新增可游戏中动态切换的调试工具箱（`/rr-prof` 一键性能探针与 `/rr-cs2` 路由缓存查看，默认关闭零开销）。
+-   [x] 重构跨地表物流通知（多对多聚合摘要、纯图标 `[img=...]` 展示与改名富文本标签白名单修复），并新增配对拓扑查询与快捷打印接口。
+-   [x] 新增传送中途出口编组完整性守卫，防止出口车厢被拆时继续生成导致裂车。
 -   [x] 优化传送系统的激活机制：没有传送任务时进入休眠，降低空闲 UPS 开销。
 -   [x] 提升旧存档升级、销毁追踪与迁移逻辑的稳定性。
 
