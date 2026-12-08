@@ -33,6 +33,7 @@ local Migrations = require("scripts.migrations")
 local Maintenance = require("scripts.maintenance")
 local Stats = require("scripts.stats")
 local Notifier = require("scripts.notifier")
+local Debug = require("scripts.debug")
 -- 仅当玩家安装并启用了 informatron 模组时，才加载并注册说明书接口
 if script.active_mods["informatron"] then
     local InformatronSetup = require("scripts.compat.informatron")
@@ -174,6 +175,25 @@ if Maintenance.init then
     })
 end
 
+if Debug.init then
+    Debug.init({
+        Teleport       = Teleport,
+        TeleportMath   = TeleportMath,
+        TeleportFactory = TeleportFactory,
+        TeleportUtils  = TeleportUtils,
+        Logic          = Logic,
+        Builder        = Builder,
+        Schedule       = Schedule,
+        State          = State,
+        CS2Compat      = CS2Compat,
+        LTN            = LTN,
+        GUI            = GUI,
+        Notifier       = Notifier,
+        Maintenance    = Maintenance,
+        Util           = Util,
+    })
+end
+
 -- ============================================================================
 -- 5. 事件注册
 -- ============================================================================
@@ -307,7 +327,10 @@ script.on_event(defines.events.on_gui_closed, GUI.handle_close)
 script.on_event(defines.events.on_entity_cloned, Builder.on_cloned)
 script.on_event(defines.events.on_player_setup_blueprint, Builder.on_setup_blueprint)
 script.on_event(defines.events.on_entity_settings_pasted, Builder.on_settings_pasted)
-script.on_event(defines.events.on_runtime_mod_setting_changed, Maintenance.on_settings_changed)
+script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
+    Maintenance.on_settings_changed(event)
+    Debug.on_settings_changed(event)
+end)
 
 script.on_event(RiftRail.Events.TrainArrived, function(event)
     Stats.on_train_arrived(event)
