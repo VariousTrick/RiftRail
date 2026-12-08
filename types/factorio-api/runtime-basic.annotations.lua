@@ -22,6 +22,7 @@
 ---@field unit_number uint|nil
 ---@field name string
 ---@field type string
+---@field bounding_box BoundingBox
 ---@field position Position
 ---@field surface LuaSurface
 ---@field force LuaForce
@@ -99,6 +100,8 @@
 ---@field get_connected_rolling_stock fun(direction: defines.rail_direction|integer): LuaEntity|nil
 ---@field disconnect_rolling_stock fun(direction: defines.rail_direction|integer)
 ---@field get_signal fun(signal: SignalID, red: integer|nil, green: integer|nil): number
+---@field get_wire_connector fun(connector_id: integer, create: boolean|nil): LuaWireConnector|nil
+---@field revive fun(spec: table|nil): LuaEntity|nil
 ---@field copy_settings fun(entity: LuaEntity)
 
 ---@class LuaEntityPrototype
@@ -156,6 +159,9 @@ function LuaTrain:clear_fluids_inside() end
 function LuaTrain:get_rails() end
 function LuaTrain:get_rail_end(direction) end
 function LuaTrain:get_schedule() end
+
+---@class LuaWireConnector
+---@field connect_to fun(other: LuaWireConnector, should_merge: boolean|nil, origin: defines.wire_origin|integer|nil): boolean
 
 ---@class LuaTrainEnd
 ---@field rail LuaEntity|nil
@@ -246,9 +252,17 @@ function LuaTrain:get_schedule() end
 ---@field count_entities_filtered? fun(spec: LuaSurfaceEntitySearchFilters): integer
 ---@field can_place_entity? fun(spec: LuaSurfaceCanPlaceEntityParam): boolean
 ---@field find_entities_filtered? fun(spec: LuaSurfaceEntitySearchFilters): LuaEntity[]
+---@field set_tiles fun(tiles: table[])
+---@field create_entities_from_blueprint_string fun(spec: table): LuaEntity[]
+---@field find_non_colliding_position fun(name: string, position: Position, radius: number, precision: number, force_to_tile_center: boolean|nil): Position|nil
 ---@param spec LuaSurfaceCreateEntityParam
 ---@return LuaEntity|nil
 function LuaSurface:create_entity(spec) end
+---@param tiles table[]
+function LuaSurface:set_tiles(tiles) end
+---@param spec table
+---@return LuaEntity[]
+function LuaSurface:create_entities_from_blueprint_string(spec) end
 ---@param spec LuaSurfaceEntitySearchFilters
 ---@return integer
 function LuaSurface:count_entities_filtered(spec) end
@@ -354,7 +368,12 @@ function LuaEquipmentGrid:put(spec) end
 ---@field remaining_burning_fuel number|nil
 
 ---@class LuaPlayer: LuaObject
+---@field index uint
+---@field admin boolean
+---@field selected LuaEntity|nil
+---@field character LuaEntity|nil
 ---@field opened LuaEntity|LuaGuiElement|nil
+---@field print fun(msg: any)
 ---@field zoom number
 ---@field gui table
 ---@field connected boolean|nil
@@ -364,13 +383,31 @@ function LuaPlayer:print(msg) end
 
 ---@class LuaGuiElement: LuaObject
 ---@field name string
+---@field type string
 ---@field tags table
+---@field parent LuaGuiElement|nil
+---@field children LuaGuiElement[]|nil
+---@field text string|nil
+---@field selected_index integer|nil
+---@field switch_state string|nil
+---@field state boolean|nil
+---@field surface_index uint|nil
 
 ---@class EventData
 ---@field entity LuaEntity|nil
 ---@field cause LuaEntity|nil
 ---@field tick integer|nil
 ---@field tags table|nil
+
+---@class EventData.on_gui_opened: EventData
+---@field entity LuaEntity|nil
+---@field player_index uint
+
+---@class EventData.on_entity_died: EventData
+---@field entity LuaEntity
+
+---@class EventData.on_object_destroyed: EventData
+---@field registration_number uint
 
 ---@class defines
 ---@field direction defines.direction
@@ -379,6 +416,8 @@ function LuaPlayer:print(msg) end
 ---@field inventory defines.inventory
 ---@field controllers defines.controllers
 ---@field wire_connector_id defines.wire_connector_id
+---@field wire_origin defines.wire_origin
+---@field events table<string, uint>
 
 ---@class defines.direction
 ---@field north integer
@@ -404,18 +443,69 @@ function LuaPlayer:print(msg) end
 ---@field circuit_red integer
 ---@field circuit_green integer
 
+---@class defines.wire_origin
+---@field script integer
+
 ---@class script
 ---@field active_mods table<string, boolean>
+---@field generate_event_name fun(): uint
+---@field register_on_object_destroyed fun(object: LuaObject): uint
+---@field on_event fun(event_id: uint|uint[], handler: function|nil, filters: table|nil)
+---@field on_init fun(handler: function)
+---@field on_configuration_changed fun(handler: function)
+---@field on_load fun(handler: function)
 function script.raise_event(id, data) end
 
 ---@class settings
 ---@field global table<string, { value: any }>
+---@field get_player_settings fun(player: LuaPlayer): table<string, { value: any }>
+function settings.get_player_settings(player) end
+
+---@class LuaGameSimulation
+---@field camera_player LuaPlayer|nil
+---@field camera_zoom number
+---@field camera_position Position|number[]
+---@field create_test_player fun(spec: table): LuaPlayer
+
+---@class LuaTrainManager
+---@field get_trains fun(spec: table): LuaTrain[]
 
 ---@class game
+---@field tick uint
+---@field player LuaPlayer|nil
 ---@field connected_players LuaPlayer[]
 ---@field surfaces LuaSurface[]
+---@field simulation LuaGameSimulation
+---@field train_manager LuaTrainManager
 function game.get_player(index) end
 function game.print(msg) end
+
+---@class LuaRenderObject: LuaObject
+function LuaRenderObject:destroy() end
+
+---@class rendering
+---@field draw_circle fun(spec: table): LuaRenderObject
+---@field draw_text fun(spec: table): LuaRenderObject
+---@field draw_line fun(spec: table): LuaRenderObject
+
+---@class LuaProfiler
+---@field stop fun()
+---@field add fun(other: LuaProfiler)
+
+---@class helpers
+---@field create_profiler fun(start_paused: boolean|nil): LuaProfiler
+
+---@class commands
+---@field add_command fun(name: string, help: string|table, handler: function)
+
+---@param story table
+function tip_story_init(story) end
+---@param elapsed_seconds number
+---@return table
+function story_elapsed_check(elapsed_seconds) end
+
+---@param message any
+function log(message) end
 
 ---@type defines
 defines = defines
@@ -425,3 +515,13 @@ script = script
 settings = settings
 ---@type game
 game = game
+---@type rendering
+rendering = rendering
+---@type helpers
+helpers = helpers
+---@type commands
+commands = commands
+---@type fun(story: table)
+tip_story_init = tip_story_init
+---@type fun(elapsed_seconds: number): table
+story_elapsed_check = story_elapsed_check

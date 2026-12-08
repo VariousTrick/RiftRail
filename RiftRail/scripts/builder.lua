@@ -3,10 +3,12 @@
 
 -- builder.lua
 local Builder = {}
+---@type table|nil
 local flib_util = nil
 ---@type StateModule
 local State = nil
 
+---@param deps table
 function Builder.init(deps)
     flib_util = deps.flib_util
     State     = deps.State

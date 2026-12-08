@@ -3,8 +3,10 @@
 -- 通过监听 TrainArrived 事件，直接通过引用更新 portaldata.stats 计数器
 
 local Stats = {}
+---@type StateModule|nil
 local State
 
+---@param deps table
 function Stats.init(deps)
     State = deps.State
 end

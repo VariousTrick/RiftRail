@@ -18,6 +18,7 @@ for _, character in pairs(surface.find_entities_filtered({ type = "character" })
 end
 
 -- 【2. 摄像师就位 & 开启上帝模式】
+---@type LuaPlayer
 local player = game.simulation.create_test_player({ name = "TestPlayer" })
 game.simulation.camera_player = player
 game.simulation.camera_zoom = 0.5

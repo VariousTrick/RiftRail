@@ -14,7 +14,13 @@
         "storage",
         "remote",
         "data",
-        "mods"
+        "mods",
+        "commands",
+        "helpers",
+        "log",
+        "rendering",
+        "tip_story_init",
+        "story_elapsed_check"
     ],
     "Lua.diagnostics.disable": [
         "need-check-nil"
