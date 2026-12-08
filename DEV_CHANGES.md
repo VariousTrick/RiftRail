@@ -6,6 +6,25 @@
 > [EN] Note: This file is used to record every change during the unreleased development phase.
 > Rules: Append new changes to the very top (reverse chronological order), including the date, modified files, and details of the changes. You can write in any language (English, Chinese, etc.); others will use translation tools to read it.
 
+## 2026-12-08（v0.14.5 补充：出口侧列车传送中途被拆解时的编组完整性守卫）
+
+**改动摘要**：在 `scripts/teleport.lua` 中引入 `expected_exit_count` 计数与 `is_exit_consist_intact` 校验，防止列车在传送中途出口侧车厢被拆除或摧毁时继续往出口生成车厢，确保安全中止传送并销毁引导车。
+
+### 具体改动
+
+- `RiftRail/scripts/teleport.lua`
+  - 在 `process_transfer_step` 生成新车厢及 `spawn_leader_train` 生成引导车时累计 `exit_portaldata.expected_exit_count`。
+  - 新增本地函数 `is_exit_consist_intact(exit_portaldata)`：非首节步进前校验 `exit_car` 有效性及 `#exit_train.carriages >= expected_exit_count`，覆盖末节被拆、中间节被拆及首节（含引导车/无引导车）被拆场景；异常时立即调用 `finalize_sequence` 中止后续传送、销毁引导车并释放锁。
+  - 在 `finalize_sequence` 收尾清理 `exit_portaldata.expected_exit_count = nil`。
+- `RiftRail/changelog.txt`
+  - 在 `0.14.5` 条目 `Bugfixes` 下补充简短玩家向修复说明（不推进版本号）。
+
+### 行为边界
+
+- 不推进 `info.json` 与 `changelog.txt` 版本号。
+- 异常中止时不额外弹出聊天警告，静默安全收尾并保留入口未传车厢。
+- 已通过 `luac -p` 语法检查；未在本环境启动 Factorio 实机拆车测试。
+
 ## 2026-12-08（v0.14.5 补充：重写调试工具箱为按需热插拔性能探针与运行时开关）
 
 **改动摘要**：移除过时未使用的旧 `debug_log` 死代码，重写 `scripts/debug.lua` 为零侵入的按需调试工具箱；新增地图运行时设置 `rift-rail-enable-debug-commands`（默认关闭）控制 `/rr-prof` 与 `/rr-cs2` 命令，并补充三语 `[debug]` 本地化。

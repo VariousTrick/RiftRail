@@ -504,6 +504,7 @@ local function finalize_sequence(entry_portaldata, exit_portaldata)
         exit_portaldata.cached_exit_radius = nil      -- 清除外接圆半径缓存
         exit_portaldata.cached_destination_stop = nil -- 清理缓存的目的地站点数据
         exit_portaldata.cached_intent_vector = nil    -- 清理缓存的意图向量
+        exit_portaldata.expected_exit_count = nil     -- 清理出口编组预期车厢计数
     end
 
     entry_portaldata.entry_car = nil               -- 清理入口车厢引用，防止 on_tick 中的过期访问
@@ -545,7 +546,23 @@ local function spawn_leader_train(exit_portaldata, geo, force)
     if leadertrain then
         leadertrain.destructible = false
         exit_portaldata.leadertrain = leadertrain
+        -- 引导车已接入出口编组，同步计入预期车厢总数
+        exit_portaldata.expected_exit_count = (exit_portaldata.expected_exit_count or 1) + 1
     end
+end
+
+-- =================================================================================
+-- 出口编组完整性校验 (防止传送途中出口车厢被拆导致裂车或幽灵引导车)
+-- =================================================================================
+---@param exit_portaldata PortalData 出口数据 / Exit portal data
+---@return boolean intact 出口已传送编组是否完整
+local function is_exit_consist_intact(exit_portaldata)
+    local exit_car = exit_portaldata.exit_car
+    local exit_train = exit_car and exit_car.valid and exit_car.train
+    if not (exit_train and exit_train.valid) then
+        return false
+    end
+    return #exit_train.carriages >= (exit_portaldata.expected_exit_count or 0)
 end
 
 -- =================================================================================
@@ -572,6 +589,12 @@ function Teleport.process_transfer_step(entry_portaldata, exit_portaldata)
     -- 必须在 entry_portaldata.exit_car 被后续逻辑更新之前记录下来
     local is_first_car = (entry_portaldata.exit_car == nil)
     local geo = Math.GEOMETRY[exit_portaldata.shell.direction] or Math.GEOMETRY[0]
+
+    -- 非首节时若出口侧车厢被拆或编组数量减少，立即中止传送并安全收尾（含销毁引导车）
+    if not is_first_car and not is_exit_consist_intact(exit_portaldata) then
+        finalize_sequence(entry_portaldata, exit_portaldata)
+        return
+    end
 
 
     local car = entry_portaldata.entry_car
@@ -722,6 +745,7 @@ function Teleport.process_transfer_step(entry_portaldata, exit_portaldata)
     -- 更新链表指针
     entry_portaldata.exit_car = new_car               -- 记录入口侧最近生成的出口替身（用于首节判定与流程状态）
     exit_portaldata.exit_car = new_car                -- 记录出口的最前头 (用于拉动)
+    exit_portaldata.expected_exit_count = (is_first_car and 0 or (exit_portaldata.expected_exit_count or 0)) + 1
     exit_portaldata.cached_exit_radius = entry_radius -- 物理数据完美接力：从入口复制准确的几何半径给出口，无需重算
 
     -- 准备下一节
