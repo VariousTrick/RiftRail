@@ -65,6 +65,16 @@ data:extend({
         localised_name = { "mod-setting-name.rift-rail-uninstall-cleanup" },
         localised_description = { "mod-setting-description.rift-rail-uninstall-cleanup" },
     },
+    -- 开发调试命令开关（游戏中可动态切换，默认关闭）
+    {
+        type = "bool-setting",
+        name = "rift-rail-enable-debug-commands",
+        setting_type = "runtime-global",
+        default_value = false,
+        order = "z-d",
+        localised_name = { "mod-setting-name.rift-rail-enable-debug-commands" },
+        localised_description = { "mod-setting-description.rift-rail-enable-debug-commands" },
+    },
     -- 性能与稳定性微调 (Performance & Stability Tuning)
     {
         type = "double-setting",         -- 使用 double 类型来表示可以有小数的速度

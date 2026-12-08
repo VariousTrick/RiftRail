@@ -6,6 +6,32 @@
 > [EN] Note: This file is used to record every change during the unreleased development phase.
 > Rules: Append new changes to the very top (reverse chronological order), including the date, modified files, and details of the changes. You can write in any language (English, Chinese, etc.); others will use translation tools to read it.
 
+## 2026-12-08（v0.14.5 补充：重写调试工具箱为按需热插拔性能探针与运行时开关）
+
+**改动摘要**：移除过时未使用的旧 `debug_log` 死代码，重写 `scripts/debug.lua` 为零侵入的按需调试工具箱；新增地图运行时设置 `rift-rail-enable-debug-commands`（默认关闭）控制 `/rr-prof` 与 `/rr-cs2` 命令，并补充三语 `[debug]` 本地化。
+
+### 具体改动
+
+- `RiftRail/scripts/debug.lua`
+  - 移除旧版 `os.date` 与全局 `debug_log` 遗留代码。
+  - 实现 `/rr-prof` 一键开关热插拔性能探针：基于 `helpers.create_profiler()` 动态包裹注入模块函数，仅输出调用次数 `> 0` 的函数并按调用次数降序排列，同时写入聊天框与 `factorio-current.log`；停止后自动还原原函数。
+  - 实现 `/rr-cs2` 命令，只读透视当前 Cybersyn 2 跨地表路由缓存边及 `dirty` 状态。
+  - 新增 `Debug.on_settings_changed`，当游戏内关闭调试设置开关时自动停止正在运行的采样并还原函数。
+- `RiftRail/settings.lua`
+  - 新增 `runtime-global` 布尔设置 `rift-rail-enable-debug-commands`（默认 `false`，`order = "z-d"`），游戏内可动态修改。
+- `RiftRail/control.lua`
+  - 加载并向 `Debug.init(...)` 注入核心模块引用，在 `on_runtime_mod_setting_changed` 中同步触发 `Debug.on_settings_changed(event)`。
+- `RiftRail/locale/zh-CN/strings.cfg`、`locale/en/strings.cfg`、`locale/ja/strings.cfg`
+  - 补充设置名称、设置描述及 `[debug]` 区块三语本地化条目。
+- `RiftRail/changelog.txt`
+  - 在 `0.14.5` 条目下补充玩家向更新说明（不推进版本号）。
+
+### 行为边界
+
+- 不推进 `info.json` 与 `changelog.txt` 版本号。
+- 调试设置默认关闭，平时运行期零 UPS 开销；未开启探针时业务函数无任何额外分支。
+- 修改文件已通过 `luac -p` 语法校验、模拟单元测试及游戏内实际 `/rr-prof` 采样验证。
+
 ## 2026-12-08（v0.14.5：通知纯图标转换、默认图标兜底与改名富文本白名单修复）
 
 **改动摘要**：统一聊天通知与拓扑查询的传送门图标展示为纯图片格式（`[img=...]`）；为无自定义图标的传送门补齐默认图标兜底；在改名解析入口增加图标类型白名单校验，修复 `[color=...]` 等排版标签被误吞为图标导致的 GUI 标题栏与聊天通知异常。
