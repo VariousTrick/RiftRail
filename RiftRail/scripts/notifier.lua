@@ -4,6 +4,7 @@
 
 local Notifier = {}
 local State = require("scripts.state")
+local Util = require("scripts.util")
 
 function Notifier.init(dependencies)
     if dependencies and dependencies.State then
@@ -16,14 +17,7 @@ end
 -- ============================================================================
 
 local function build_display_name(portaldata)
-    local richtext = ""
-    if portaldata and portaldata.icon and portaldata.icon.type and portaldata.icon.name then
-        richtext = "[" .. portaldata.icon.type .. "=" .. portaldata.icon.name .. "] "
-    end
-    if portaldata then
-        richtext = richtext .. (portaldata.name or "RiftRail")
-    end
-    return richtext
+    return Util.build_portal_display_name(portaldata, true)
 end
 
 local function get_portal_gps(portaldata)
@@ -349,7 +343,8 @@ function Notifier.print_paired_portals(player, data)
         return tostring(mode or "unknown")
     end
 
-    local self_name = (data.name and data.name ~= "") and data.name or { "messages.rift-rail-query-unnamed" }
+    local self_raw = (data.display_name and data.display_name ~= "") and data.display_name or data.name
+    local self_name = (self_raw and self_raw ~= "") and Util.richtext_to_img(self_raw) or { "messages.rift-rail-query-unnamed" }
     local self_gps = (data.gps and data.gps ~= "") and data.gps or "N/A"
     local header = {
         "messages.rift-rail-query-header",
@@ -374,7 +369,8 @@ function Notifier.print_paired_portals(player, data)
             table.insert(msg, "\n")
             table.insert(msg, { "messages.rift-rail-query-entries-header", tostring(#data.entries) })
             for idx, item in ipairs(data.entries) do
-                local iname = (item.name and item.name ~= "") and item.name or { "messages.rift-rail-query-unnamed" }
+                local item_raw = (item.display_name and item.display_name ~= "") and item.display_name or item.name
+                local iname = (item_raw and item_raw ~= "") and Util.richtext_to_img(item_raw) or { "messages.rift-rail-query-unnamed" }
                 local igps = (item.gps and item.gps ~= "") and item.gps or "N/A"
                 table.insert(msg, "\n")
                 table.insert(msg, {
@@ -391,7 +387,8 @@ function Notifier.print_paired_portals(player, data)
             table.insert(msg, "\n")
             table.insert(msg, { "messages.rift-rail-query-exits-header", tostring(#data.exits) })
             for idx, item in ipairs(data.exits) do
-                local iname = (item.name and item.name ~= "") and item.name or { "messages.rift-rail-query-unnamed" }
+                local item_raw = (item.display_name and item.display_name ~= "") and item.display_name or item.name
+                local iname = (item_raw and item_raw ~= "") and Util.richtext_to_img(item_raw) or { "messages.rift-rail-query-unnamed" }
                 local igps = (item.gps and item.gps ~= "") and item.gps or "N/A"
                 table.insert(msg, "\n")
                 table.insert(msg, {

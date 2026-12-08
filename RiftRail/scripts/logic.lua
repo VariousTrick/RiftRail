@@ -7,6 +7,7 @@ local GUI = nil
 local LTN = nil
 local CS2 = nil
 local Notifier = require("scripts.notifier")
+local Util = require("scripts.util")
 
 -- ============================================================================
 -- 配置与辅助函数
@@ -98,17 +99,26 @@ local function check_and_reset_logistics(portaldata)
     end
 end
 -- ============================================================================
--- 辅助函数：构建包含图标的富文本显示名称
+-- 辅助函数：构建包含图标的富文本显示名称（通知展示用纯图标）
 -- ============================================================================
 local function build_display_name(portaldata)
-    local richtext = ""
-    if portaldata and portaldata.icon and portaldata.icon.type and portaldata.icon.name then
-        richtext = "[" .. portaldata.icon.type .. "=" .. portaldata.icon.name .. "] "
+    return Util.build_portal_display_name(portaldata, true)
+end
+
+-- 解析输入名称中的开头图标（仅识别图标白名单标签，避免吞掉 [color=...] 等排版标签）
+local function apply_parsed_portal_name(portaldata, raw_str)
+    local prefix, icon_type, icon_name, separator, plain_name = string.match(raw_str, "^(%s*)%[([%w%-]+)=([%w%-]+)%](%s*)(.*)")
+    if icon_type and icon_name and Util.is_richtext_icon_type(icon_type) then
+        portaldata.icon = (icon_name ~= "rift-rail-placer") and { type = icon_type, name = icon_name } or nil
+        portaldata.prefix = prefix
+        portaldata.name = (separator or "") .. (plain_name or "")
+        return
     end
-    if portaldata then
-        richtext = richtext .. portaldata.name
-    end
-    return richtext
+
+    local p_space = string.match(raw_str, "^(%s*)")
+    portaldata.prefix = p_space
+    portaldata.name = raw_str
+    portaldata.icon = nil
 end
 
 -- ============================================================================
@@ -207,32 +217,7 @@ function Logic.update_name(player_index, portal_id, new_string)
         return
     end
 
-    -- 1. 解析输入 (显式捕获间隔符 %s* 和剩余文本)
-    -- 原正则: "%[([%w%-]+)=([%w%-]+)%]%s*(.*)"
-    local prefix, icon_type, icon_name, separator, plain_name = string.match(new_string, "^(%s*)%[([%w%-]+)=([%w%-]+)%](%s*)(.*)")
-
-    -- 2. 智能去重与数据更新
-    if icon_type and icon_name then
-        if icon_name == "rift-rail-placer" then
-            -- 玩家手动输入了主图标 -> 去重
-            my_data.icon = nil
-            my_data.prefix = prefix
-            -- [关键] 名字 = 原始间隔符 + 原始名字 (忠实还原)
-            my_data.name = (separator or "") .. (plain_name or "")
-        else
-            -- 玩家输入了自定义图标 -> 记录
-            my_data.icon = { type = icon_type, name = icon_name }
-            my_data.prefix = prefix
-            -- [关键] 名字同样包含原始间隔符
-            my_data.name = (separator or "") .. (plain_name or "")
-        end
-    else
-        -- 没有检测到图标，整个字符串就是名字
-        local p_space, p_name = string.match(new_string, "^(%s*)(.*)")
-        my_data.prefix = p_space
-        my_data.name = new_string
-        my_data.icon = nil
-    end
+    apply_parsed_portal_name(my_data, new_string)
 
     -- 3. 更新实体显示名称
     local child = State.get_station(my_data)
@@ -245,7 +230,7 @@ function Logic.update_name(player_index, portal_id, new_string)
         child.backer_name = master_icon .. (my_data.prefix or "") .. user_icon_str .. my_data.name
     end
 
-    player.print({ "messages.rift-rail-mode-changed", my_data.name })
+    player.print({ "messages.rift-rail-mode-changed", build_display_name(my_data) })
 
     -- 改名后强制刷新限制，防止引擎因为名字变动而错误同步限制
     Logic.refresh_station_limit(my_data)
@@ -774,7 +759,7 @@ function Logic.set_default_exit(player_index, entry_unit_number, target_exit_id)
 
         -- 获取目标名称用于提示
         local target_data = State.get_portaldata_by_id(target_exit_id)
-        local target_name = target_data and target_data.name or ("ID:" .. target_exit_id)
+        local target_name = target_data and build_display_name(target_data) or ("ID:" .. target_exit_id)
 
         player.print({ "", "[img=utility/status_working] ", { "gui.rift-rail-default-set", target_name } })
 
@@ -801,24 +786,7 @@ function Logic.on_entity_renamed(event)
     local raw_name = entity.backer_name or ""
     local clean_str = raw_name:gsub("%[item=rift%-rail%-placer%]", "", 1)
 
-    local prefix, icon_type, icon_name, separator, plain_name = string.match(clean_str, "^(%s*)%[([%w%-]+)=([%w%-]+)%](%s*)(.*)")
-
-    if icon_type and icon_name then
-        if icon_name == "rift-rail-placer" then
-            portaldata.icon = nil
-            portaldata.prefix = prefix
-            portaldata.name = (separator or "") .. (plain_name or "")
-        else
-            portaldata.icon = { type = icon_type, name = icon_name }
-            portaldata.prefix = prefix
-            portaldata.name = (separator or "") .. (plain_name or "")
-        end
-    else
-        portaldata.icon = nil
-        local p_space, p_name = string.match(clean_str, "^(%s*)(.*)")
-        portaldata.prefix = p_space
-        portaldata.name = p_name or ""
-    end
+    apply_parsed_portal_name(portaldata, clean_str)
 
     local user_icon_str = ""
     if portaldata.icon then
@@ -879,6 +847,7 @@ function Logic.get_paired_portals(portal_or_id)
             mode = p.mode,
             gps = Notifier.get_portal_gps(p),
             name = p.name or "",
+            display_name = build_display_name(p),
         }
     end
 
@@ -905,6 +874,7 @@ function Logic.get_paired_portals(portal_or_id)
         mode = portal.mode,
         gps = Notifier.get_portal_gps(portal),
         name = portal.name or "",
+        display_name = build_display_name(portal),
         entries = entries,
         exits = exits,
     }
