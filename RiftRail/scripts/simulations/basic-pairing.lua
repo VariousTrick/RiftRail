@@ -19,6 +19,7 @@ for _, character in pairs(surface.find_entities_filtered({ type = "character" })
 end
 
 -- 【2. 摄像师就位 & 开启上帝模式】
+---@type LuaPlayer
 local player = game.simulation.create_test_player({ name = "TestPlayer" })
 -- 呼叫主模组，强行把这个玩家的摄像头关了！
 if remote.interfaces["RiftRail_Tips"] then

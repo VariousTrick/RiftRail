@@ -280,43 +280,22 @@ local function register_ltn_events()
     if remote.interfaces["logistic-train-network"] then
         local ok1, ev1 = pcall(remote.call, "logistic-train-network", "on_stops_updated")
         if ok1 and ev1 then
-            script.on_event(ev1, function(e)
-                LTN.on_stops_updated(e)
-            end)
+            script.on_event(ev1, LTN.on_stops_updated)
         end
 
         local ok2, ev2 = pcall(remote.call, "logistic-train-network", "on_dispatcher_updated")
         if ok2 and ev2 then
-            script.on_event(ev2, function(e)
-                LTN.on_dispatcher_updated(e)
-            end)
+            script.on_event(ev2, LTN.on_dispatcher_updated)
         end
     end
 end
 
 -- ============================================================================
--- 6. GUI 事件 (保持不变)
+-- 6. GUI 事件
 -- ============================================================================
 
 script.on_event(defines.events.on_entity_renamed, Logic.on_entity_renamed)
-
-script.on_event(defines.events.on_gui_opened, function(event)
-    local entity = event.entity
-
-    -- 增加例外判断
-    if entity and entity.valid then
-        -- 如果打开的是内部车站，直接返回，不执行拦截
-        -- 这样引擎就会默认打开车站的原生 GUI
-        if entity.name == "rift-rail-station" then
-            return
-        end
-
-        -- 其他组件（外壳、核心等）继续保持拦截，打开自定义 GUI
-        if State.get_portaldata(entity) then
-            GUI.build_or_update(game.get_player(event.player_index), entity)
-        end
-    end
-end)
+script.on_event(defines.events.on_gui_opened, GUI.handle_opened)
 
 script.on_event(defines.events.on_gui_click, GUI.handle_click)
 script.on_event(defines.events.on_gui_switch_state_changed, GUI.handle_switch_state_changed)
@@ -324,7 +303,9 @@ script.on_event(defines.events.on_gui_checked_state_changed, GUI.handle_checked_
 script.on_event(defines.events.on_gui_confirmed, GUI.handle_confirmed)
 script.on_event(defines.events.on_gui_selection_state_changed, GUI.handle_selection_state_changed)
 script.on_event(defines.events.on_gui_closed, GUI.handle_close)
-script.on_event(defines.events.on_entity_cloned, Builder.on_cloned)
+script.on_event(defines.events.on_entity_cloned, Builder.on_cloned, {
+    { filter = "name", name = "rift-rail-entity" },
+})
 script.on_event(defines.events.on_player_setup_blueprint, Builder.on_setup_blueprint)
 script.on_event(defines.events.on_entity_settings_pasted, Builder.on_settings_pasted)
 script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)

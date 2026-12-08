@@ -59,13 +59,16 @@ function GUI.draw_preview_render(player, shell)
     storage.rift_rail_preview_renders[player.index] = { rid_inner, rid_outer }
 end
 
+---@type StateModule|nil
 local State = nil
 
 -- WARNING: This value MUST be kept in sync with the one in scripts/logic.lua
 -- 警告：此值必须与 scripts/logic.lua 中的值保持同步
 local MAX_CONNECTIONS = 5
 
+---@type UtilModule|nil
 local Util = nil
+---@type LogicModule|nil
 local Logic = nil
 
 local MODE_STATS_CONFIG = {
@@ -91,6 +94,7 @@ local MODE_STATS_CONFIG = {
     },
 }
 
+---@param dependencies table
 function GUI.init(dependencies)
     State = dependencies.State
     Util = dependencies.Util
@@ -941,6 +945,19 @@ CLICK_HANDLERS["rift_rail_toggle_preview_button"] = function(ctx)
         -- 布尔值翻转并重建窗口，让图标与预览状态立即同步
         current_settings.show_preview = not current_settings.show_preview
         GUI.build_or_update(ctx.player, my_data.shell)
+    end
+end
+
+--- 处理打开实体界面事件：放行内部车站原生 GUI，拦截其余组件打开控制核心面板
+---@param event EventData.on_gui_opened
+function GUI.handle_opened(event)
+    local entity = event.entity
+    if not (entity and entity.valid) or entity.name == "rift-rail-station" then
+        return
+    end
+
+    if State.get_portaldata(entity) then
+        GUI.build_or_update(game.get_player(event.player_index), entity)
     end
 end
 

@@ -31,7 +31,9 @@ if not script.active_mods["LogisticTrainNetwork"] then
 end
 
 local LTN = {}
+---@type StateModule|nil
 local State = nil
+---@type table|nil
 local Stats = nil
 local ROUTING_TABLE_VERSION = 2
 
@@ -97,6 +99,7 @@ end
 -- 初始化
 -- ============================================================================
 
+---@param dependencies table
 function LTN.init(dependencies)
     State = dependencies.State
     Stats = dependencies.Stats

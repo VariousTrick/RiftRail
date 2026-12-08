@@ -3,9 +3,14 @@
 
 -- builder.lua
 local Builder = {}
+---@type table|nil
+local flib_util = nil
 ---@type StateModule
 local State = nil
+local Logic = nil
+local Util = nil
 
+---@param deps table
 function Builder.init(deps)
     flib_util = deps.flib_util
     State     = deps.State
@@ -572,8 +577,6 @@ function Builder.on_cloned(event)
     end
 
     local old_unit_number = old_entity.unit_number
-    -- 注意：因为 Builder 里可能没有引入 flib_util，如果你没引入，可以直接用 util.table.deepcopy
-    local flib_util = require("util")
 
     local old_data = storage.rift_rails and storage.rift_rails[old_unit_number]
     if not old_data then

@@ -157,7 +157,7 @@ function Remote.init(params)
         end,
 
         -- 专供沙盒：强行打开指定实体的 GUI
-        open_portal_gui_by_unit = function(player_index, unit_number)
+        open_portal_gui_by_unit = function(player_index, unit_number, pos)
             local player = game.get_player(player_index)
             local portal_data = State.get_portaldata_by_unit_number(unit_number)
 
@@ -176,7 +176,7 @@ function Remote.init(params)
         end,
 
         -- 专供沙盒：模拟玩家在下拉列表中选中了某一项
-        simulate_gui_selection = function(player_index, target_index)
+        simulate_gui_selection = function(player_index, target_index, pos)
             local player = game.get_player(player_index)
             if not player then
                 return

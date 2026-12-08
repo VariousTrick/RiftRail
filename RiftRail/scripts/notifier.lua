@@ -37,6 +37,7 @@ Notifier.get_portal_gps = get_portal_gps
 -- 2. 设置过滤与消息分发
 -- ============================================================================
 
+---@param p LuaPlayer|nil
 local function should_notify_player(p)
     if not (p and p.valid) then
         return false
@@ -45,6 +46,8 @@ local function should_notify_player(p)
     return setting and setting.value
 end
 
+---@param player LuaPlayer|nil
+---@param msg any
 local function send_notification(player, msg)
     if not msg then
         return

@@ -2,9 +2,13 @@
 -- 功能：业务逻辑核心 (集成物理碰撞器管理)
 
 local Logic = {}
+---@type StateModule|nil
 local State = nil
+---@type GuiModule|nil
 local GUI = nil
+---@type LtnModule|nil
 local LTN = nil
+---@type table|nil
 local CS2 = nil
 local Notifier = require("scripts.notifier")
 local Util = require("scripts.util")
@@ -28,6 +32,7 @@ local function count_connections(id_table)
     return count
 end
 
+---@param deps LogicDeps
 function Logic.init(deps)
     State    = deps.State
     GUI      = deps.GUI
@@ -53,8 +58,11 @@ local function refresh_all_guis()
         local opened = player.opened
 
         -- 情况 1: 如果 opened 是实体 (比如其他模组直接 opened 实体，或者是兼容旧版)
-        if opened and opened.valid and opened.object_name == "LuaEntity" and State.get_portaldata(opened) then
-            GUI.build_or_update(player, opened)
+        if opened and opened.valid and opened.object_name == "LuaEntity" then
+            ---@cast opened LuaEntity
+            if State.get_portaldata(opened) then
+                GUI.build_or_update(player, opened)
+            end
 
             -- 情况 2: 如果 opened 是我们的 GUI Frame
         elseif opened and opened.valid and opened.object_name == "LuaGuiElement" and opened.name == "rift_rail_main_frame" then
@@ -263,13 +271,14 @@ function Logic.set_mode(player_index, portal_id, mode, skip_sync)
         -- [多对多改造] 遍历所有目标，并逐个通知它们断开连接
         for target_id, _ in pairs(my_data.target_ids) do
             local target = State.get_portaldata_by_id(target_id)
-            if target and target.source_ids then
-                target.source_ids[my_data.id] = nil
+            if target then
+                if target.source_ids then
+                    target.source_ids[my_data.id] = nil
+                end
+                check_and_reset_logistics(target)
             end
         end
 
-        -- 检查刚刚被断开的目标
-        check_and_reset_logistics(target)
         -- 清空整个目标列表
         my_data.target_ids = {}
 
@@ -635,13 +644,15 @@ function Logic.teleport_player(player_index, portal_id)
         }
 
         -- 尝试寻找附近的无碰撞位置 (防止传送到树或石头里)
-        local safe_pos = portaldata.shell.surface.find_non_colliding_position("character", target_pos, 5, 1)
+        ---@type LuaSurface
+        local surface = portaldata.shell.surface
+        local safe_pos = surface.find_non_colliding_position("character", target_pos, 5, 1)
         if not safe_pos then
             safe_pos = target_pos
         end -- 如果找不到，强行传送
 
         -- 执行传送
-        player.teleport(safe_pos, portaldata.shell.surface)
+        player.teleport(safe_pos, surface)
 
         -- 强制查找并销毁 GUI，不再依赖事件监听
         if player.gui.screen.rift_rail_main_frame then
@@ -702,8 +713,8 @@ function Logic.unpair_portals_specific(player_index, source_id, target_id)
     end
 
     -- 记录解绑前双方的物流有效连通状态
-    local ltn_was_active = (source.ltn_enabled and target.ltn_enabled)
-    local cs2_was_active = (source.cs2_enabled and target.cs2_enabled)
+    local ltn_was_active = source.ltn_enabled == true and target.ltn_enabled == true
+    local cs2_was_active = source.cs2_enabled == true and target.cs2_enabled == true
 
     -- 1. 清理源头 (Entry) 的记录
     if source.target_ids then

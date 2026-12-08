@@ -6,6 +6,29 @@
 > [EN] Note: This file is used to record every change during the unreleased development phase.
 > Rules: Append new changes to the very top (reverse chronological order), including the date, modified files, and details of the changes. You can write in any language (English, Chinese, etc.); others will use translation tools to read it.
 
+## 2026-12-08（v0.14.5 补充：事件过滤、依赖作用域规范化与出口编组校验时机优化）
+
+**改动摘要**：为 `on_entity_cloned` 添加精准实体过滤器；抽离 `GUI.handle_opened` 并简化 LTN 事件绑定以精简 `control.lua`；补齐 `remote.lua` 沙盒接口遗漏的 `pos` 形参与 `builder.lua` 局部依赖声明；将出口编组完整性校验后移至 `is_spawn_clear_math` 之后，消除空等期间的重复跨界数组读取。
+
+### 具体改动
+
+- `RiftRail/control.lua` & `RiftRail/scripts/gui.lua`
+  - 为 `on_entity_cloned` 添加 `{ { filter = "name", name = "rift-rail-entity" } }` 过滤器。
+  - 将 `on_gui_opened` 逻辑抽离至 `GUI.handle_opened(event)`，并移除 `register_ltn_events` 中多余的匿名闭包。
+- `RiftRail/scripts/builder.lua`
+  - 在文件头部补充 `local flib_util`、`local Logic`、`local Util` 声明，避免 `Builder.init` 隐式写入全局 `_G`；移除 `Builder.on_cloned` 中重复的 `require("util")`。
+- `RiftRail/scripts/remote.lua`
+  - 为 `open_portal_gui_by_unit` 与 `simulate_gui_selection` 补充遗漏的 `pos` 可选参数，消除未声明全局访问。
+- `RiftRail/scripts/teleport.lua`
+  - 将 `is_exit_consist_intact(exit_portaldata)` 校验从 `process_transfer_step` 开头后移至 `is_spawn_clear_math` 通过之后，仅在准备克隆下一节前执行，减少空等帧的 `#exit_train.carriages` 跨界读取。
+- `RiftRail/changelog.txt`
+  - 在 `0.14.5` 条目下补充玩家向优化说明（不推进版本号）。
+
+### 行为边界
+
+- 不推进 `info.json` 与 `changelog.txt` 版本号。
+- 已通过全项目 `luac -p` 语法检查；未在本环境启动 Factorio 实机运行。
+
 ## 2026-12-08（v0.14.5 补充：出口侧列车传送中途被拆解时的编组完整性守卫）
 
 **改动摘要**：在 `scripts/teleport.lua` 中引入 `expected_exit_count` 计数与 `is_exit_consist_intact` 校验，防止列车在传送中途出口侧车厢被拆除或摧毁时继续往出口生成车厢，确保安全中止传送并销毁引导车。

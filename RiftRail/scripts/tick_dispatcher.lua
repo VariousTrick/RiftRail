@@ -52,7 +52,7 @@ function TickDispatcher.sync_teleport_tick_registration()
 end
 
 --- 碰撞器死亡后回调：触发传送逻辑，并同步 tick 注册状态
----@param event EventData.on_entity_died 实体死亡事件
+---@param event EventData 实体死亡事件
 function TickDispatcher.handle_collider_died(event)
     Teleport.on_collider_died(event)
     TickDispatcher.sync_teleport_tick_registration()

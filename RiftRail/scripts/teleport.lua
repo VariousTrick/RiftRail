@@ -590,12 +590,6 @@ function Teleport.process_transfer_step(entry_portaldata, exit_portaldata)
     local is_first_car = (entry_portaldata.exit_car == nil)
     local geo = Math.GEOMETRY[exit_portaldata.shell.direction] or Math.GEOMETRY[0]
 
-    -- 非首节时若出口侧车厢被拆或编组数量减少，立即中止传送并安全收尾（含销毁引导车）
-    if not is_first_car and not is_exit_consist_intact(exit_portaldata) then
-        finalize_sequence(entry_portaldata, exit_portaldata)
-        return
-    end
-
 
     local car = entry_portaldata.entry_car
     if not (car and car.valid) then
@@ -636,6 +630,12 @@ function Teleport.process_transfer_step(entry_portaldata, exit_portaldata)
 
     if not Math.is_spawn_clear_math(spawn_pos, entry_radius, entry_portaldata.exit_car, exit_radius) then
         return -- 距离护盾未通过，等待前车驶离
+    end
+
+    -- 距离让出、准备克隆下一节前，校验出口已传送编组是否完整（防止中途被拆导致裂车）
+    if not is_first_car and not is_exit_consist_intact(exit_portaldata) then
+        finalize_sequence(entry_portaldata, exit_portaldata)
+        return
     end
 
     -- 开始传送当前车厢

@@ -4,6 +4,7 @@ local Util = nil
 local LTN = nil
 local CS2 = nil
 local State = nil
+---@type BuilderModule|nil
 local Builder = nil
 
 function Maintenance.init(deps)

@@ -4,8 +4,8 @@
 -- 说明：该文件不要在 control.lua/data.lua 中 require。
 
 ---@class Position
----@field x number
----@field y number
+---@field x? number
+---@field y? number
 
 ---@class PortalChildData
 ---@field entity LuaEntity|nil
@@ -18,6 +18,17 @@
 ---@class PortalIcon
 ---@field type string
 ---@field name string
+
+---@class PortalStats
+---@field trains_sent integer
+---@field trains_received integer
+---@field creation_tick integer|nil
+---@field last_sent_tick integer|nil
+---@field last_received_tick integer|nil
+---@field ltn_sent integer
+---@field ltn_received integer
+---@field cs2_sent integer
+---@field cs2_received integer
 
 ---@class PortalData
 ---@field id integer
@@ -37,6 +48,9 @@
 ---@field entry_car LuaEntity|nil
 ---@field exit_car LuaEntity|nil
 ---@field state integer|nil 状态枚举: 0=DORMANT, 1=QUEUED, 2=TELEPORTING, 3=REBUILDING
+---@field stats PortalStats|nil
+---@field expected_exit_count integer|nil
+---@field last_selected_source_id integer|nil
 ---@field locked_exit_unit_number uint|nil
 ---@field locking_entry_id uint|nil
 ---@field old_train_id uint|nil

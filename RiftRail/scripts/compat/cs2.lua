@@ -25,7 +25,9 @@ if not script.active_mods["cybersyn2"] then
     }
 end
 
+---@type StateModule|nil
 local State = nil
+---@type table|nil
 local Stats = nil
 
 local function should_fail_unhandled_cs2_cross_surface()
@@ -507,6 +509,7 @@ local function route_train_to_entry(luatrain, station_name, exit_id, continuatio
 end
 
 -- 初始化 CS2 兼容模块依赖与缓存。
+---@param deps table
 function CS2.init(deps)
     State = deps.State
     Stats = deps.Stats

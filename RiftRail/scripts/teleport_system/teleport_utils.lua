@@ -11,6 +11,7 @@ local TeleportUtils = {}
 -- =================================================================================
 ---@type table
 local Math = nil
+---@type StateModule
 local State = nil
 
 function TeleportUtils.init(deps)
