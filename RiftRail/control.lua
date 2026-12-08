@@ -324,7 +324,9 @@ script.on_event(defines.events.on_gui_checked_state_changed, GUI.handle_checked_
 script.on_event(defines.events.on_gui_confirmed, GUI.handle_confirmed)
 script.on_event(defines.events.on_gui_selection_state_changed, GUI.handle_selection_state_changed)
 script.on_event(defines.events.on_gui_closed, GUI.handle_close)
-script.on_event(defines.events.on_entity_cloned, Builder.on_cloned)
+script.on_event(defines.events.on_entity_cloned, Builder.on_cloned, {
+    { filter = "name", name = "rift-rail-entity" },
+})
 script.on_event(defines.events.on_player_setup_blueprint, Builder.on_setup_blueprint)
 script.on_event(defines.events.on_entity_settings_pasted, Builder.on_settings_pasted)
 script.on_event(defines.events.on_runtime_mod_setting_changed, function(event)
