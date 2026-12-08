@@ -73,9 +73,6 @@
 ---@field snap_pointer_past_interrupt fun(train: LuaTrain, entry_station_name: string, safe_set: table<string, boolean>|nil): boolean
 ---@field cleanup_interrupt_garbage fun(train: LuaTrain, entry_station_name: string, safe_set: table<string, boolean>|nil): boolean
 
----@class AwCompatModule
----@field on_car_replaced fun(old_car: LuaEntity, new_car: LuaEntity)|nil
-
 ---@class LtnCompatModule
 ---@field on_teleport_end fun(train: LuaTrain, old_train_id: uint|nil)|nil
 
@@ -122,7 +119,6 @@
 ---@field Util UtilModule
 ---@field Schedule ScheduleModule
 ---@field LtnCompat LtnCompatModule|nil
----@field AwCompat AwCompatModule|nil
 ---@field log_debug fun(msg: string)|nil
 ---@field Events table|nil
 

@@ -27,7 +27,6 @@ local TeleportFactory = require("scripts.teleport_system.teleport_factory")
 local TeleportUtils = require("scripts.teleport_system.teleport_utils")
 local LTN = require("scripts.compat.ltn")
 local CS2Compat = require("scripts.compat.cs2")
-local AWCompat = require("scripts.compat.aw")
 local TickDispatcher = require("scripts.tick_dispatcher")
 local Migrations = require("scripts.migrations")
 local Maintenance = require("scripts.maintenance")
@@ -80,10 +79,6 @@ if Util.init then
     Util.init({})
 end
 
-if AWCompat.init then
-    AWCompat.init({})
-end
-
 if TeleportFactory.init then
     TeleportFactory.init({
         Util      = Util,
@@ -107,7 +102,6 @@ if Teleport.init then
         Math          = TeleportMath,
         Factory       = TeleportFactory,
         TeleportUtils = TeleportUtils,
-        AwCompat      = AWCompat,
         Events        = RiftRail.Events,
     })
 end
