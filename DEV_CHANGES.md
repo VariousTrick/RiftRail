@@ -6,6 +6,20 @@
 > [EN] Note: This file is used to record every change during the unreleased development phase.
 > Rules: Append new changes to the very top (reverse chronological order), including the date, modified files, and details of the changes. You can write in any language (English, Chinese, etc.); others will use translation tools to read it.
 
+## 2026-12-09（v0.14.6 补充：异常传送中止收尾）
+
+**改动摘要**：区分正常传送完成与异常中止，避免出口编组不完整时广播正常抵达事件，并在入口传送门被移除时清理仍由其锁定的出口会话。
+
+### 具体改动
+
+- `RiftRail/scripts/teleport.lua`
+  - 抽取出口列车与会话收尾逻辑；异常中止时保留已传出的车厢、销毁引导车、清理临时站点并恢复列车状态，但不广播 `TrainArrived`。
+  - 出口编组完整性校验失败时使用异常中止路径；入口失效时仅清理仍由该入口持有锁的出口会话。
+  - 仅当入口实体仍有效时，异常中止才安排碰撞器重建。
+  - 补充状态流概览，移除收尾流程中不再对应单一执行顺序的步骤编号。
+- `RiftRail/changelog.txt`
+  - 补充异常中止时的抵达事件与出口会话清理修复说明。
+
 ## 2026-12-09（v0.14.6 补充：传送热路径去重、旋转重试修复与会话清理整理）
 
 **改动摘要**：清理传送热路径上的死代码、重复计算与同帧重复查表，并在 `teleport.lua` 集中收口传送会话临时字段；同时修复车厢旋转后出口克隆失败导致断挂丢车厢及重复翻转的问题。

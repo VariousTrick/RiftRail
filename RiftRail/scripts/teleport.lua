@@ -473,67 +473,91 @@ end
 -- 结束传送：清理状态，恢复数据
 -- =================================================================================
 ---@param entry_portaldata PortalData 入口数据 / Entry portal data
----@param exit_portaldata PortalData|nil 出口数据 / Exit portal data
-local function finalize_sequence(entry_portaldata, exit_portaldata)
-    -- 1. 在销毁引导车前读取列车索引
-    if exit_portaldata then
-        local final_train = nil
-        local actual_index_before_cleanup = nil
-        if exit_portaldata.exit_car and exit_portaldata.exit_car.valid then
-            final_train = exit_portaldata.exit_car.train
-            if final_train and final_train.valid then
-                actual_index_before_cleanup = TeleportUtils.read_train_schedule_index(final_train)
-            end
-        end
-
-        -- 2. 销毁引导车（会导致列车对象失效并重新创建）
-        local leader_destroyed = false
-        if exit_portaldata.leadertrain and exit_portaldata.leadertrain.valid then
-            exit_portaldata.leadertrain.destroy()
-            exit_portaldata.leadertrain = nil
-            leader_destroyed = true -- 标记：列车已经被物理截断
-        end
-
-        -- 仅当引导车被销毁，导致旧火车对象失效时，才重新获取！
-        if leader_destroyed and exit_portaldata.exit_car and exit_portaldata.exit_car.valid then
-            final_train = exit_portaldata.exit_car.train
-        end
-
+---@param exit_portaldata PortalData 出口数据 / Exit portal data
+---@param raise_arrival boolean 是否广播正常抵达事件 / Whether to raise the arrival event
+local function finalize_exit_session(entry_portaldata, exit_portaldata, raise_arrival)
+    -- 在销毁引导车前读取列车索引
+    local final_train = nil
+    local actual_index_before_cleanup = nil
+    if exit_portaldata.exit_car and exit_portaldata.exit_car.valid then
+        final_train = exit_portaldata.exit_car.train
         if final_train and final_train.valid then
-            -- 销毁引导车后，Factorio 可能重置新列车的时刻表指针。
-            -- 在清理临时站点前恢复销毁前的索引，避免清理逻辑基于错误位置调整索引。
-            if leader_destroyed and actual_index_before_cleanup then
-                final_train.go_to_station(actual_index_before_cleanup)
-            end
+            actual_index_before_cleanup = TeleportUtils.read_train_schedule_index(final_train)
+        end
+    end
 
-            -- 传送完全结束，货仓补满。直接复用首节缓存的入口站名（改名时会同步刷新）
-            local entry_station_name_final = entry_portaldata.cached_real_station_name
-            local safe_set = exit_portaldata.safe_interrupt_names
-            Schedule.cleanup_interrupt_garbage(final_train, entry_station_name_final, safe_set)
+    -- 销毁引导车（会导致列车对象失效并重新创建）
+    local leader_destroyed = false
+    if exit_portaldata.leadertrain and exit_portaldata.leadertrain.valid then
+        exit_portaldata.leadertrain.destroy()
+        exit_portaldata.leadertrain = nil
+        leader_destroyed = true -- 标记：列车已经被物理截断
+    end
 
-            -- cleanup 已经按删除后的正确索引调用了 go_to_station，读取它作为最终目标。
-            -- 不能继续使用 actual_index_before_cleanup，那是清洗前记录的旧索引，
-            -- 若有假站被删除导致索引位移，旧值会指向错误的下一个站点。
-            local sched_after_cleanup = final_train.get_schedule()
-            local final_target_index = sched_after_cleanup and sched_after_cleanup.current
+    -- 仅当引导车被销毁，导致旧火车对象失效时，才重新获取！
+    if leader_destroyed and exit_portaldata.exit_car and exit_portaldata.exit_car.valid then
+        final_train = exit_portaldata.exit_car.train
+    end
 
-            -- 使用统一函数恢复状态 (参数 true 代表同时恢复速度，必须在 cleanup 之后执行)
-            TeleportUtils.restore_train_state(final_train, exit_portaldata, true, final_target_index)
+    if final_train and final_train.valid then
+        -- 销毁引导车后，Factorio 可能重置新列车的时刻表指针。
+        -- 在清理临时站点前恢复销毁前的索引，避免清理逻辑基于错误位置调整索引。
+        if leader_destroyed and actual_index_before_cleanup then
+            final_train.go_to_station(actual_index_before_cleanup)
+        end
 
+        -- 直接复用首节缓存的入口站名（改名时会同步刷新）
+        local entry_station_name_final = entry_portaldata.cached_real_station_name
+        local safe_set = exit_portaldata.safe_interrupt_names
+        Schedule.cleanup_interrupt_garbage(final_train, entry_station_name_final, safe_set)
+
+        -- cleanup 已经按删除后的正确索引调用了 go_to_station，读取它作为最终目标。
+        -- 不能继续使用 actual_index_before_cleanup，那是清洗前记录的旧索引，
+        -- 若有假站被删除导致索引位移，旧值会指向错误的下一个站点。
+        local sched_after_cleanup = final_train.get_schedule()
+        local final_target_index = sched_after_cleanup and sched_after_cleanup.current
+
+        -- 使用统一函数恢复状态 (参数 true 代表同时恢复速度，必须在 cleanup 之后执行)
+        TeleportUtils.restore_train_state(final_train, exit_portaldata, true, final_target_index)
+
+        if raise_arrival then
             raise_arrived_event(entry_portaldata, exit_portaldata, final_train, entry_portaldata.restored_guis)
         end
+    end
 
-        -- 5. 重置会话状态变量
-        reset_exit_session(exit_portaldata)
+    reset_exit_session(exit_portaldata)
+end
+
+-- 正常传送结束：收尾出口列车并广播抵达事件，清理入口会话后安排入口碰撞器重建。
+---@param entry_portaldata PortalData 入口数据 / Entry portal data
+---@param exit_portaldata PortalData|nil 出口数据 / Exit portal data
+local function finalize_sequence(entry_portaldata, exit_portaldata)
+    if exit_portaldata then
+        finalize_exit_session(entry_portaldata, exit_portaldata, true)
     end
 
     reset_entry_session(entry_portaldata)
 
-    -- 6. 标记需要重建入口碰撞器
+    -- 标记需要重建入口碰撞器
     -- 我们不在这里直接创建，而是交给 on_tick 去计算正确的坐标并创建
     entry_portaldata.state = Teleport.STATE.REBUILDING
     -- 确保它在活跃列表中，这样 on_tick 才会去处理它
     add_to_active(entry_portaldata)
+end
+
+---@param entry_portaldata PortalData 入口数据 / Entry portal data
+---@param exit_portaldata PortalData|nil 出口数据 / Exit portal data
+local function abort_sequence(entry_portaldata, exit_portaldata)
+    if exit_portaldata then
+        finalize_exit_session(entry_portaldata, exit_portaldata, false)
+    end
+
+    reset_entry_session(entry_portaldata)
+
+    if entry_portaldata.shell and entry_portaldata.shell.valid then
+        entry_portaldata.state = Teleport.STATE.REBUILDING
+        add_to_active(entry_portaldata)
+    end
 end
 
 -- =================================================================================
@@ -607,7 +631,7 @@ function Teleport.process_transfer_step(entry_portaldata, exit_portaldata)
 
     local car = entry_portaldata.entry_car
     if not (car and car.valid) then
-        finalize_sequence(entry_portaldata, exit_portaldata)
+        abort_sequence(entry_portaldata, exit_portaldata)
         return
     end
 
@@ -645,7 +669,7 @@ function Teleport.process_transfer_step(entry_portaldata, exit_portaldata)
         local exit_intact
         exit_intact, exit_train = is_exit_consist_intact(exit_portaldata)
         if not exit_intact then
-            finalize_sequence(entry_portaldata, exit_portaldata)
+            abort_sequence(entry_portaldata, exit_portaldata)
             return
         end
     end
@@ -1038,8 +1062,8 @@ local function process_teleport_sequence(portaldata, tick)
         -- 如果在传送中途，出口实体没了
         if not (exit_portaldata and exit_portaldata.shell and exit_portaldata.shell.valid) then
             -- 强行中断，清理现场，把剩下的车厢留在入口
-            -- 注意，这里 exit_portaldata 可能是 nil，finalize_sequence 会安全处理
-            finalize_sequence(portaldata, exit_portaldata)
+            -- 注意，这里 exit_portaldata 可能是 nil，abort_sequence 会安全处理
+            abort_sequence(portaldata, exit_portaldata)
             return nil
         end
 
@@ -1067,6 +1091,8 @@ end
 -- 单个活动传送门的处理 (供 GC 和任务调度使用)
 -- =================================================================================
 --- 独立处理每个活跃的传送门，消除 else 层级
+-- 正常状态流：碰撞器触发 -> QUEUED -> TELEPORTING（逐节传送） -> REBUILDING -> DORMANT。
+-- 传送中止时清理可用的出口会话；入口仍有效时重建碰撞器，否则移出活跃列表。
 ---@param portaldata PortalData 当前迭代的传送门数据
 ---@param list table 活跃传送门列表 storage.active_teleporter_list
 ---@param i integer 当前传送门在列表中的索引（倒序剔除用）
@@ -1075,7 +1101,16 @@ local function process_active_portal(portaldata, list, i, tick)
     -- 顶层判断：数据无效直接清理
     if not (portaldata and portaldata.shell and portaldata.shell.valid) then
         if portaldata and portaldata.unit_number then
-            release_exit_lock(portaldata)
+            if portaldata.state == Teleport.STATE.TELEPORTING then
+                local exit_unit_number = portaldata.locked_exit_unit_number
+                local exit_portaldata = exit_unit_number and State.get_portaldata_by_unit_number(exit_unit_number)
+                if exit_portaldata and exit_portaldata.locking_entry_id ~= portaldata.unit_number then
+                    exit_portaldata = nil
+                end
+                abort_sequence(portaldata, exit_portaldata)
+            else
+                release_exit_lock(portaldata)
+            end
             storage.active_teleporters[portaldata.unit_number] = nil
         end
         table.remove(list, i)
