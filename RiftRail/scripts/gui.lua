@@ -174,6 +174,7 @@ function GUI.build_edit_name_flow(parent_flow, my_data)
         type = "textfield",
         name = "rift_rail_rename_textfield",
         text = current_icon_str .. my_data.name,
+        tooltip = { "gui.rift-rail-confirm-rename-tooltip" },
         icon_selector = true,
         handler = "on_gui_confirmed",
     })
@@ -185,6 +186,7 @@ function GUI.build_edit_name_flow(parent_flow, my_data)
         type = "sprite-button",
         name = "rift_rail_confirm_rename_button",
         sprite = "utility/check_mark",
+        tooltip = { "gui.rift-rail-confirm-rename-tooltip" },
         style = "mini_button_aligned_to_text_vertically_when_centered",
     })
 end
@@ -865,17 +867,26 @@ CLICK_HANDLERS["rift_rail_rename_button"] = function(ctx)
     end
 end
 
--- 确认改名按钮：提交新的传送门名称
-CLICK_HANDLERS["rift_rail_confirm_rename_button"] = function(ctx)
-    local my_data = get_context_portaldata(ctx)
+-- 统一执行改名提交（供点击绿色对勾按钮与文本框回车复用）
+local function confirm_rename(player, frame, sync_schedules)
+    local unit_number = frame and frame.valid and frame.tags and frame.tags.unit_number
+    if not unit_number then
+        return
+    end
+    local my_data = State.get_portaldata_by_unit_number(unit_number)
     if not my_data then
         return
     end
 
-    local textfield = find_element_recursively(ctx.frame, "rift_rail_rename_textfield")
-    if textfield then
-        remote.call("RiftRail", "update_portal_name", ctx.player.index, my_data.id, textfield.text)
+    local textfield = find_element_recursively(frame, "rift_rail_rename_textfield")
+    if textfield and textfield.valid then
+        remote.call("RiftRail", "update_portal_name", player.index, my_data.id, textfield.text, sync_schedules == true)
     end
+end
+
+-- 确认改名按钮：提交新的传送门名称
+CLICK_HANDLERS["rift_rail_confirm_rename_button"] = function(ctx)
+    confirm_rename(ctx.player, ctx.frame, ctx.event and ctx.event.control == true)
 end
 
 -- 设置默认出口按钮：把当前下拉选择的目标设为默认出口 (仅入口可见)
@@ -1037,17 +1048,12 @@ function GUI.handle_confirmed(event)
     end
     if event.element.name == "rift_rail_rename_textfield" then
         local player = game.get_player(event.player_index)
-        local frame = player.gui.screen.rift_rail_main_frame
-        if not frame then
+        local frame = player and player.valid and player.gui.screen.rift_rail_main_frame
+        if not (frame and frame.valid) then
             return
         end
 
-        -- 模拟点击确认
-        local fake_event = {
-            element = { name = "rift_rail_confirm_rename_button" },
-            player_index = event.player_index,
-        }
-        GUI.handle_click(fake_event)
+        confirm_rename(player, frame, event.control == true)
     end
 end
 

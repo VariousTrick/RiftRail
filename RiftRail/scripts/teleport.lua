@@ -468,9 +468,8 @@ local function finalize_sequence(entry_portaldata, exit_portaldata)
                 final_train.go_to_station(actual_index_before_cleanup)
             end
 
-            -- 传送完全结束，货仓补满。在恢复速度前先清除所有假中断临时站，
-            -- 避免 cleanup 内部的 go_to_station 在恢复速度之后重置寻路动作。
-            local entry_station_name_final = TeleportUtils.get_real_station_name(entry_portaldata)
+            -- 传送完全结束，货仓补满。直接复用首节缓存的入口站名（改名时会同步刷新）
+            local entry_station_name_final = entry_portaldata.cached_real_station_name
             local safe_set = exit_portaldata.safe_interrupt_names
             Schedule.cleanup_interrupt_garbage(final_train, entry_station_name_final, safe_set)
 
@@ -504,15 +503,16 @@ local function finalize_sequence(entry_portaldata, exit_portaldata)
         exit_portaldata.expected_exit_count = nil     -- 清理出口编组预期车厢计数
     end
 
-    entry_portaldata.entry_car = nil               -- 清理入口车厢引用，防止 on_tick 中的过期访问
-    entry_portaldata.exit_car = nil                -- 清理入口侧“上一节已生成替身”标记，供下一次会话重新判定首节
-    entry_portaldata.locked_exit_unit_number = nil -- 清理物理死锁，允许下次传送重新排队选择
-    entry_portaldata.gui_map = nil                 -- 清理 GUI 观看者映射表
-    entry_portaldata.restored_guis = nil           -- 阅后即焚，清理恢复名单
-    entry_portaldata.placement_interval = nil      -- 清理入口放置间隔缓存（process_teleport_sequence 读取入口侧）
-    entry_portaldata.cached_entry_radius = nil     -- 兼容性清理旧版预缓存逻辑产生的无用字段
-    entry_portaldata.last_car_name = nil           -- 阅后即焚，销毁列车类型的短时记忆
-    entry_portaldata.last_car_radius = nil         -- 阅后即焚，销毁列车尺寸的短时记忆
+    entry_portaldata.entry_car = nil                -- 清理入口车厢引用，防止 on_tick 中的过期访问
+    entry_portaldata.exit_car = nil                 -- 清理入口侧“上一节已生成替身”标记，供下一次会话重新判定首节
+    entry_portaldata.locked_exit_unit_number = nil  -- 清理物理死锁，允许下次传送重新排队选择
+    entry_portaldata.gui_map = nil                  -- 清理 GUI 观看者映射表
+    entry_portaldata.restored_guis = nil            -- 阅后即焚，清理恢复名单
+    entry_portaldata.placement_interval = nil       -- 清理入口放置间隔缓存（process_teleport_sequence 读取入口侧）
+    entry_portaldata.cached_entry_radius = nil      -- 兼容性清理旧版预缓存逻辑产生的无用字段
+    entry_portaldata.last_car_name = nil            -- 阅后即焚，销毁列车类型的短时记忆
+    entry_portaldata.last_car_radius = nil          -- 阅后即焚，销毁列车尺寸的短时记忆
+    entry_portaldata.cached_real_station_name = nil -- 清理入口站名缓存
 
     -- 6. 标记需要重建入口碰撞器
     -- 我们不在这里直接创建，而是交给 on_tick 去计算正确的坐标并创建
@@ -693,10 +693,11 @@ function Teleport.process_transfer_step(entry_portaldata, exit_portaldata)
         return
     end
 
-    -- 转移时刻表与保存索引
-    local real_station_name = TeleportUtils.get_real_station_name(entry_portaldata)
-
+    -- 转移时刻表与保存索引（仅首节需要读取入口站名，同时缓存供收尾清理复用）
     if is_first_car then
+        local real_station_name = TeleportUtils.get_real_station_name(entry_portaldata)
+        entry_portaldata.cached_real_station_name = real_station_name
+
         -- 1. 转移时刻表
         local safe_set = Schedule.copy_schedule(car.train, new_car.train, real_station_name, exit_portaldata.saved_schedule_index, exit_portaldata.saved_manual_mode)
 
@@ -740,7 +741,6 @@ function Teleport.process_transfer_step(entry_portaldata, exit_portaldata)
     exit_portaldata.exit_car = new_car                -- 记录出口的最前头 (用于拉动)
     exit_portaldata.expected_exit_count = (is_first_car and 0 or (exit_portaldata.expected_exit_count or 0)) + 1
     exit_portaldata.cached_exit_radius = entry_radius -- 物理数据完美接力：从入口复制准确的几何半径给出口，无需重算
-
     -- 准备下一节
     -- =========================================================================
     -- 引导车 (Leader) 生成逻辑：只在第一节车时生成，且不再销毁
@@ -926,7 +926,6 @@ function Teleport.maintain_exit_speed(portaldata)
         return
     end
 end
-
 -- =================================================================================
 -- 【独立任务】处理碰撞器重建
 -- =================================================================================

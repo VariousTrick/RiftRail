@@ -6,6 +6,27 @@
 > [EN] Note: This file is used to record every change during the unreleased development phase.
 > Rules: Append new changes to the very top (reverse chronological order), including the date, modified files, and details of the changes. You can write in any language (English, Chinese, etc.); others will use translation tools to read it.
 
+## 2026-12-09（v0.14.6：GUI Ctrl 改名同步时刻表与入口站名首节缓存优化）
+
+**改动摘要**：为控制核心 GUI 的传送门改名接入 `Ctrl` 修饰键监听，支持在全图无其他同名旧站时同步更新列车时刻表、车组与中断站名；同时将传送步骤中的 `get_real_station_name` 移入 `is_first_car` 分支并缓存至收尾阶段复用。
+
+### 具体改动
+
+- `RiftRail/scripts/gui.lua` & `RiftRail/scripts/remote.lua`
+  - 抽离共用函数 `confirm_rename` 供点击绿色对勾按钮与文本框回车复用，修复 `Enter` / `Ctrl+Enter` 伪造事件缺少 `valid` 被拦截的问题，并透传 `control` 键状态；同时为改名输入框和确认按钮添加三语 Tooltip 提示。
+  - 在 `remote.lua` 的 `update_portal_name` 接口增加可选第 4 参数 `sync_schedules` 并透传至 `Logic.update_name`。
+- `RiftRail/scripts/logic.lua`
+  - 新增 `replace_station_in_interrupts` 与 `sync_schedules_on_rename`：仅当 `sync_schedules == true` 且 `game.train_manager.get_train_stops` 确认全图同阵营已无其他同名旧站时，遍历同阵营列车同步更新 `records` 与 `interrupts`（`targets` / `conditions`），并按 `group` 去重避免同组重复写入；同时在 `update_name` 中同步刷新 LTN 路由缓存与 `cached_real_station_name`（含 `on_entity_renamed` 同步刷新）。
+- `RiftRail/scripts/teleport.lua`
+  - 将 `TeleportUtils.get_real_station_name(entry_portaldata)` 移入 `if is_first_car then` 分支并缓存为 `entry_portaldata.cached_real_station_name`，供 `finalize_sequence` 直接复用并在收尾清理。
+- `RiftRail/changelog.txt`
+  - 推进版本记录至 `0.14.6`（`2026-12-09`）。
+
+### 行为边界
+
+- 按要求不修改 `RiftRail/info.json` 版本号。
+- 已通过全项目 `luac -p` 语法检查与 `Logic.update_name` 模拟测试；未在本环境启动 Factorio 实机运行。
+
 ## 2026-12-08（v0.14.5 补充：事件过滤、依赖作用域规范化与出口编组校验时机优化）
 
 **改动摘要**：为 `on_entity_cloned` 添加精准实体过滤器；抽离 `GUI.handle_opened` 并简化 LTN 事件绑定以精简 `control.lua`；补齐 `remote.lua` 沙盒接口遗漏的 `pos` 形参与 `builder.lua` 局部依赖声明；将出口编组完整性校验后移至 `is_spawn_clear_math` 之后，消除空等期间的重复跨界数组读取。

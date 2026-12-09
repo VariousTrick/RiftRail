@@ -216,26 +216,115 @@ end
 
 
 -- ============================================================================
--- 1. 更新名称
+-- 1. 更新名称（支持 Ctrl 确认时安全同步时刻表与中断）
 -- ============================================================================
-function Logic.update_name(player_index, portal_id, new_string)
+
+local function replace_station_in_interrupts(interrupts, old_name, new_name)
+    if not interrupts or #interrupts == 0 then
+        return false
+    end
+    local changed = false
+    for _, intr in ipairs(interrupts) do
+        if intr.targets then
+            for _, target in ipairs(intr.targets) do
+                if target.station == old_name then
+                    target.station = new_name
+                    changed = true
+                end
+            end
+        end
+        if intr.conditions then
+            for _, cond in ipairs(intr.conditions) do
+                if cond.station == old_name then
+                    cond.station = new_name
+                    changed = true
+                end
+            end
+        end
+    end
+    return changed
+end
+
+--- 当全图同阵营已无其他同名旧站时，同步更新所有引用旧站名的列车时刻表与中断
+local function sync_schedules_on_rename(force, old_backer_name, new_backer_name)
+    if not (force and old_backer_name and new_backer_name and old_backer_name ~= new_backer_name) then
+        return
+    end
+    if not (game and game.train_manager) then
+        return
+    end
+
+    local remaining = game.train_manager.get_train_stops({ station_name = old_backer_name, force = force })
+    if remaining and #remaining > 0 then
+        return
+    end
+
+    local synced_groups = {}
+    for _, train in pairs(game.train_manager.get_trains({ force = force })) do
+        if train.valid then
+            local sched = train.get_schedule()
+            local group = sched and sched.group
+            if sched and not (group and synced_groups[group]) then
+                local records = sched.get_records()
+                local records_changed = false
+                if records then
+                    for _, rec in ipairs(records) do
+                        if rec.station == old_backer_name then
+                            rec.station = new_backer_name
+                            records_changed = true
+                        end
+                    end
+                    if records_changed then
+                        sched.set_records(records)
+                    end
+                end
+
+                local interrupts = sched.get_interrupts()
+                if replace_station_in_interrupts(interrupts, old_backer_name, new_backer_name) then
+                    sched.set_interrupts(interrupts)
+                end
+
+                if group then
+                    synced_groups[group] = true
+                end
+            end
+        end
+    end
+end
+
+function Logic.update_name(player_index, portal_id, new_string, sync_schedules)
     local player = game.get_player(player_index)
     local my_data = State.get_portaldata_by_id(portal_id)
     if not (player and my_data) then
         return
     end
 
+    local child = State.get_station(my_data)
+    local old_backer_name = (child and child.valid) and child.backer_name or nil
+
     apply_parsed_portal_name(my_data, new_string)
 
     -- 3. 更新实体显示名称
-    local child = State.get_station(my_data)
-    if child then
+    local final_backer_name = nil
+    if child and child.valid then
         local master_icon = "[item=rift-rail-placer]"
         local user_icon_str = ""
         if my_data.icon then
             user_icon_str = "[" .. my_data.icon.type .. "=" .. my_data.icon.name .. "]"
         end
-        child.backer_name = master_icon .. (my_data.prefix or "") .. user_icon_str .. my_data.name
+        final_backer_name = master_icon .. (my_data.prefix or "") .. user_icon_str .. my_data.name
+        child.backer_name = final_backer_name
+        if my_data.cached_real_station_name ~= nil then
+            my_data.cached_real_station_name = final_backer_name
+        end
+
+        if my_data.ltn_enabled and LTN and LTN.update_station_name_in_routes then
+            LTN.update_station_name_in_routes(my_data.unit_number, final_backer_name)
+        end
+
+        if sync_schedules then
+            sync_schedules_on_rename(child.force, old_backer_name, final_backer_name)
+        end
     end
 
     player.print({ "messages.rift-rail-mode-changed", build_display_name(my_data) })
@@ -806,6 +895,9 @@ function Logic.on_entity_renamed(event)
 
     local final_backer_name = master_icon .. (portaldata.prefix or "") .. user_icon_str .. portaldata.name
     entity.backer_name = final_backer_name
+    if portaldata.cached_real_station_name ~= nil then
+        portaldata.cached_real_station_name = final_backer_name
+    end
 
     -- 强制刷新列车限制，修正引擎因改名可能产生的自动同步错误
     Logic.refresh_station_limit(portaldata)
