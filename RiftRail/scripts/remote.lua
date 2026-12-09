@@ -54,8 +54,8 @@ function Remote.init(params)
             end
             return nil
         end,
-        update_portal_name = function(player_index, portal_id, new_name)
-            Logic.update_name(player_index, portal_id, new_name)
+        update_portal_name = function(player_index, portal_id, new_name, sync_schedules)
+            Logic.update_name(player_index, portal_id, new_name, sync_schedules)
         end,
 
         pair_portals = function(player_index, source_id, target_id)
