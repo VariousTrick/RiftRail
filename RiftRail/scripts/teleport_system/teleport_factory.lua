@@ -43,42 +43,44 @@ end
 ---@param exit_portaldata PortalData 出口数据 / Exit portal data
 ---@param spawn_pos Position 出口生成坐标 / Spawn position
 ---@param geo table 几何数据 / Geometry data
----@return LuaEntity|nil 新车厢实体 / New carriage entity
-function TeleportFactory.spawn_next_car_intelligently(car, entry_portaldata, exit_portaldata, spawn_pos, geo)
-    local entry_dir = entry_portaldata.shell.direction
-    local exit_dir = exit_portaldata.shell.direction
+---@param expected_ori number|nil 可选预计算的目标朝向 / Optional precomputed target orientation
+---@param is_prepared boolean|nil 是否已在上一帧断开并旋转到位 / Whether already disconnected and rotated on a prior tick
+---@return LuaEntity|nil new_car 新车厢实体 / New carriage entity
+---@return boolean did_rotate 本次调用是否执行了断挂与旋转 / Whether disconnect and rotate ran in this call
+function TeleportFactory.spawn_next_car_intelligently(car, entry_portaldata, exit_portaldata, spawn_pos, geo, expected_ori, is_prepared)
+    local did_rotate = false
 
-    -- 1. 获取两门方向，计算理论完美朝向
-    local expected_ori, _ = Math.calculate_arrival_orientation(entry_dir, geo.direction, car.orientation)
+    -- 若上一帧已断开并旋转到位但因出口受阻导致克隆失败，本帧直接重试克隆
+    if not is_prepared then
+        local entry_dir = entry_portaldata.shell.direction
+        local exit_dir = exit_portaldata.shell.direction
 
-    -- 2. 推演底层引擎“强行吸附”出的原始天然朝向 (Natural Clone Orientation)
-    local is_parallel = (entry_dir == exit_dir) or ((entry_dir + 8) % 16 == exit_dir)
-    local natural_ori = car.orientation
-    if not is_parallel then
-        -- 如果是 90 度交错，Factorio 引擎死规律：强制顺时针旋转 90 度 (+0.25)
-        natural_ori = (car.orientation + 0.25) % 1.0
-    end
+        -- 1. 获取两门方向，计算理论完美朝向（若外部已算好则直接复用）
+        if not expected_ori then
+            expected_ori = Math.calculate_arrival_orientation(entry_dir, geo.direction, car.orientation)
+        end
 
-    -- 3. 判断是否发生了 180 度倒挂 (计算圆满度差值)
-    local diff = math.abs(natural_ori - expected_ori)
-    if diff > 0.5 then
-        diff = 1.0 - diff
-    end -- 解决 360 度循环溢出 (例如 0.9和0.1差0.2)
+        -- 2. 推演底层引擎“强行吸附”出的原始天然朝向 (Natural Clone Orientation)
+        local is_parallel = (entry_dir == exit_dir) or ((entry_dir + 8) % 16 == exit_dir)
+        local natural_ori = car.orientation
+        if not is_parallel then
+            -- 如果是 90 度交错，Factorio 引擎死规律：强制顺时针旋转 90 度 (+0.25)
+            natural_ori = (car.orientation + 0.25) % 1.0
+        end
 
-    local needs_rotation = false
-    if diff > 0.25 then
-        needs_rotation = true
-    end
+        -- 3. 判断是否发生了 180 度倒挂 (计算圆满度差值)
+        local diff = math.abs(natural_ori - expected_ori)
+        if diff > 0.5 then
+            diff = 1.0 - diff
+        end -- 解决 360 度循环溢出 (例如 0.9和0.1差0.2)
 
-    -- 4. 执行断开与旋转调头 (仅当引擎天然方向和期望方向颠倒时触发)
-    if needs_rotation then
-        -- 彻底断开这节老车厢的前后连挂，防止旋转时拉扯整个车组甚至发生致命物理碰撞
-        car.disconnect_rolling_stock(defines.rail_direction.front)
-        car.disconnect_rolling_stock(defines.rail_direction.back)
-
-        local rotated_successfully = car.rotate()
-        if not rotated_successfully then
-            return nil
+        -- 4. 执行断开与旋转调头 (仅当引擎天然方向和期望方向颠倒时触发)
+        if diff > 0.25 then
+            -- 彻底断开这节老车厢的前后连挂，防止旋转时拉扯整个车组甚至发生致命物理碰撞
+            car.disconnect_rolling_stock(defines.rail_direction.front)
+            car.disconnect_rolling_stock(defines.rail_direction.back)
+            car.rotate()
+            did_rotate = true
         end
     end
 
@@ -91,13 +93,13 @@ function TeleportFactory.spawn_next_car_intelligently(car, entry_portaldata, exi
     })
 
     if not new_car then
-        return nil
+        return nil, did_rotate
     end
 
     -- 6. 手动转移司机 (Factorio API 的 clone 唯一不复制的就是里面的真实玩家或副驾)
     transfer_driver(car, new_car)
 
-    return new_car
+    return new_car, did_rotate
 end
 
 return TeleportFactory

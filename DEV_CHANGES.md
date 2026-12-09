@@ -6,6 +6,46 @@
 > [EN] Note: This file is used to record every change during the unreleased development phase.
 > Rules: Append new changes to the very top (reverse chronological order), including the date, modified files, and details of the changes. You can write in any language (English, Chinese, etc.); others will use translation tools to read it.
 
+## 2026-12-09（v0.14.6 补充：异常传送中止收尾）
+
+**改动摘要**：区分正常传送完成与异常中止，避免出口编组不完整时广播正常抵达事件，并在入口传送门被移除时清理仍由其锁定的出口会话。
+
+### 具体改动
+
+- `RiftRail/scripts/teleport.lua`
+  - 抽取出口列车与会话收尾逻辑；异常中止时保留已传出的车厢、销毁引导车、清理临时站点并恢复列车状态，但不广播 `TrainArrived`。
+  - 出口编组完整性校验失败时使用异常中止路径；入口失效时仅清理仍由该入口持有锁的出口会话。
+  - 仅当入口实体仍有效时，异常中止才安排碰撞器重建。
+  - 补充状态流概览，移除收尾流程中不再对应单一执行顺序的步骤编号。
+- `RiftRail/changelog.txt`
+  - 补充异常中止时的抵达事件与出口会话清理修复说明。
+
+## 2026-12-09（v0.14.6 补充：传送热路径去重、旋转重试修复与会话清理整理）
+
+**改动摘要**：清理传送热路径上的死代码、重复计算与同帧重复查表，并在 `teleport.lua` 集中收口传送会话临时字段；同时修复车厢旋转后出口克隆失败导致断挂丢车厢及重复翻转的问题。
+
+### 具体改动
+
+- `RiftRail/scripts/teleport.lua`
+  - 移除 `initialize_teleport_session` 中无处读取的 `cached_entry_radius` 预计算；将 `is_clear` 改为早返回，并将 `Math.GEOMETRY` 查表延后至堵塞、净空与出口编组完整性校验通过之后。
+  - `is_exit_consist_intact` 同步返回 `exit_train`，消除 `index_before_spawn` 前的重复实体/列车判空，并简化克隆后的冗余判空。
+  - 仅在 `process_transfer_step` 计算一次 `calculate_arrival_orientation` 并透传 `expected_ori` 给工厂；`process_teleport_sequence` 返回已校验的 `exit_portaldata`，供同帧 `maintain_exit_speed` 直接复用。
+  - 当工厂返回 `nil` 时保存 `entry_car_prepared`、`pending_next_car` 与首节 `pending_need_leader`，解除堵塞后直接续传且不丢失后续车厢；首节移交事件改为传入 `exit_portaldata.old_train_id or car.train.id`。
+  - 抽离 `reset_exit_session`（含 `leadertrain = nil` 兜底）与 `reset_entry_session`，在 `finalize_sequence` 中集中清理会话临时字段。
+- `RiftRail/scripts/teleport_system/teleport_factory.lua`
+  - `spawn_next_car_intelligently` 新增可选参数 `expected_ori` 与 `is_prepared` 并返回 `new_car, did_rotate`，保持工厂无状态；同时移除不可能触发的 `car.rotate()` 返回值失败分支。
+- `RiftRail/scripts/teleport_system/teleport_utils.lua`
+  - `restore_train_state` 在恢复速度时优先复用 `portaldata.cached_teleport_speed`。
+- `types/portaldata.annotations.lua`
+  - 为 `PortalData` 补充 `cached_real_station_name`、`expected_exit_count`、`entry_car_prepared`、`pending_next_car`、`pending_need_leader` 类型注解。
+- `RiftRail/changelog.txt`
+  - 在 `0.14.6` 条目下补充玩家向修复与优化说明（不推进版本号）。
+
+### 行为边界
+
+- 不修改 `RiftRail/info.json` 版本号。
+- 已通过全项目 `luac -p` 语法检查、`git diff --check` 与无状态工厂 `lua -e` 单元测试；未在本环境启动 Factorio 实机运行。
+
 ## 2026-12-09（v0.14.6：GUI Ctrl 改名同步时刻表与入口站名首节缓存优化）
 
 **改动摘要**：为控制核心 GUI 的传送门改名接入 `Ctrl` 修饰键监听，支持在全图无其他同名旧站时同步更新列车时刻表、车组与中断站名；同时将传送步骤中的 `get_real_station_name` 移入 `is_first_car` 分支并缓存至收尾阶段复用。

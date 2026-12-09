@@ -79,3 +79,7 @@
 ---@field last_car_name string|nil
 ---@field last_car_radius number|nil
 ---@field safe_interrupt_names table<string, boolean>|nil
+---@field cached_real_station_name string|nil
+---@field entry_car_prepared boolean|nil
+---@field pending_next_car LuaEntity|nil
+---@field pending_need_leader boolean|nil

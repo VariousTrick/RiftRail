@@ -142,7 +142,7 @@ function TeleportUtils.restore_train_state(train, portaldata, apply_speed, prefe
     train.manual_mode = portaldata.saved_manual_mode or false
 
     if apply_speed then
-        local speed_mag = settings.global["rift-rail-teleport-speed"].value
+        local speed_mag = portaldata.cached_teleport_speed or settings.global["rift-rail-teleport-speed"].value
         local sign = Math.calculate_speed_sign(train, portaldata)
         train.speed = speed_mag * sign
     end
