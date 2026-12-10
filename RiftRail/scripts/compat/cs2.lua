@@ -22,6 +22,9 @@ if not script.active_mods["cybersyn2"] then
             return {}
         end,
         on_portal_cs2_toggle = function() end,
+        reset_topology = function()
+            storage.rift_rail_cs2_topology_id = nil
+        end,
     }
 end
 
@@ -294,6 +297,13 @@ local function request_cs2_topology_rebuild()
     if not ok then
         pcall(remote.call, "cybersyn2", "rebuild_train_topologies")
     end
+end
+
+--- 清空 RiftRail 的拓扑缓存，并请求重建拓扑。
+--- 拓扑键与重建协议由本模块统一拥有，避免其他模块直接操作存储字段。
+function CS2.reset_topology()
+    storage.rift_rail_cs2_topology_id = nil
+    request_cs2_topology_rebuild()
 end
 
 -- 向方向对集合加入唯一 surface 对（去重）。

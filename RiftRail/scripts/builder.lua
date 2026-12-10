@@ -72,6 +72,34 @@ local function register_destroy_tracking(portal_unit_number, portal_id, entity, 
     return registration_number
 end
 
+--- 为当前所有传送门重建销毁追踪注册表（供迁移一次性调用）。
+--- 复用本模块的注册逻辑，保证运行时与迁移生成的结构完全一致。
+function Builder.rebuild_destroy_tracking()
+    if not storage.rift_rails then
+        return
+    end
+
+    storage.destroy_registrations = {}
+    storage.portal_destroy_registrations = {}
+
+    for _, portaldata in pairs(storage.rift_rails) do
+        if portaldata.shell and portaldata.shell.valid then
+            register_destroy_tracking(portaldata.unit_number, portaldata.id, portaldata.shell, "shell")
+        end
+
+        if portaldata.children then
+            for _, child_data in pairs(portaldata.children) do
+                local child = child_data.entity
+                if child and child.valid then
+                    -- 补齐 unit_number，并复用统一登记逻辑（内部会跳过碰撞器）
+                    child_data.unit_number = child.unit_number
+                    register_destroy_tracking(portaldata.unit_number, portaldata.id, child, child.name)
+                end
+            end
+        end
+    end
+end
+
 -- ============================================================================
 -- 基准布局 (方向 0 / North / 竖向)
 -- 坐标系：X右(+), Y下(+)

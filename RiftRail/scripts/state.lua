@@ -5,92 +5,118 @@
 local State = {}
 
 -- ============================================================================
--- 存储初始化与补全 (架构解耦重构版)
+-- 存储初始化与补全 (声明式根表清单)
 -- ============================================================================
+
+local function empty_table()
+    return {}
+end
+
+-- 表型根键：新档与旧档都应是全新空表，旧档缺失（含 false）时补齐。
+local function table_entry(key, factory)
+    factory = factory or empty_table
+    return {
+        key = key,
+        new_game = factory,
+        legacy = factory,
+        legacy_falsy = true,
+    }
+end
+
+-- 标量/标记根键：分别声明新档值与旧档补丁值。
+local function value_entry(key, new_game_value, legacy_value, legacy_falsy)
+    return {
+        key = key,
+        new_game = function()
+            return new_game_value
+        end,
+        legacy = function()
+            return legacy_value
+        end,
+        legacy_falsy = legacy_falsy,
+    }
+end
+
+-- 唯一真理清单：新增根键只改这里，setup 与 patch 会自动保持一致。
+-- 顺序数组用于保证初始化顺序确定，不依赖 pairs 的哈希顺序。
+local ROOT_STORAGE_SCHEMA = {
+    table_entry("rift_rails"),
+    value_entry("next_rift_id", 1, 1, true),
+    table_entry("rift_rail_id_map"),
+
+    table_entry("collider_to_portal"),
+    table_entry("collider_map"),
+    table_entry("destroy_registrations"),
+    table_entry("portal_destroy_registrations"),
+    table_entry("active_teleporter_list"),
+    table_entry("active_teleporters"),
+    table_entry("rift_rail_preview_renders"),
+    table_entry("rift_rail_player_settings"),
+
+    -- LTN 兼容数据
+    table_entry("rift_rail_ltn_routing_table"),
+    table_entry("rr_ltn_pools"),
+    table_entry("ltn_stops"),
+
+    -- CS2 兼容数据
+    table_entry("rr_cs2_handoff_by_old_train_id"),
+    table_entry("rr_cs2_old_train_by_delivery_id"),
+    table_entry("rr_cs2_route_cache", function()
+        return { by_surface = {} }
+    end),
+    value_entry("rr_cs2_route_cache_dirty", true, true),
+    value_entry("rift_rail_cs2_topology_id", nil, nil),
+
+    -- 生命周期标记：新档视为已完成，旧档视为未迁移
+    value_entry("collider_migration_done", true, false),
+    value_entry("rift_rail_teleport_cache_calculated", true, false),
+    value_entry("rift_rail_cs2_toggle_migrated", true, false),
+    value_entry("rift_rail_cybersyn_fully_purged", true, false),
+    value_entry("rift_rail_ltn_remote_purged", true, false),
+    value_entry("rift_rail_ltn_table_migrated", true, false),
+    value_entry("portal_stats_migrated", true, false),
+    value_entry("destroy_tracking_v3_migrated", true, false),
+    value_entry("rift_rail_cs2_retopologized_v1", true, false),
+}
+
+-- 加载期自检：防止清单里重复声明同一个根键。
+local ROOT_STORAGE_KEYS = {}
+for _, entry in ipairs(ROOT_STORAGE_SCHEMA) do
+    if ROOT_STORAGE_KEYS[entry.key] then
+        error("根表清单存在重复键: " .. entry.key)
+    end
+    ROOT_STORAGE_KEYS[entry.key] = true
+end
+
+local function apply_root_storage_schema(use_new_game_defaults)
+    for _, entry in ipairs(ROOT_STORAGE_SCHEMA) do
+        local current = storage[entry.key]
+        local missing
+        if entry.legacy_falsy then
+            missing = not current
+        else
+            missing = current == nil
+        end
+
+        if use_new_game_defaults or missing then
+            local factory = use_new_game_defaults and entry.new_game or entry.legacy
+            storage[entry.key] = factory()
+        end
+    end
+end
 
 --- [阶段一：创世手册]
 --- 仅在 script.on_init (新开档) 时调用一次。
---- 它是全模组数据结构的"唯一真理蓝图"。不需要判断，直接暴力声明。
+--- 按总表为所有根键赋新档默认值。
 function State.setup_new_game()
-    storage.rift_rails = {}
-    storage.next_rift_id = 1
-    storage.rift_rail_id_map = {}
-
-    storage.collider_to_portal = {}
-    storage.collider_map = {}
-    storage.destroy_registrations = {}
-    storage.portal_destroy_registrations = {}
-    storage.active_teleporter_list = {}
-    storage.active_teleporters = {}        -- 添加了缺失的字典缓存
-    storage.rift_rail_preview_renders = {} -- GUI 全息高亮雷达缓存
-    storage.rift_rail_player_settings = {} -- 每个玩家的 GUI 偏好设置
-
-    -- LTN 兼容数据
-    storage.rift_rail_ltn_routing_table = {}
-    storage.rr_ltn_pools = {}
-    storage.ltn_stops = {}
-
-    -- CS2 兼容数据
-    storage.rr_cs2_handoff_by_old_train_id = {}
-    storage.rr_cs2_old_train_by_delivery_id = {}
-    storage.rr_cs2_route_cache = { by_surface = {} }
-    storage.rr_cs2_route_cache_dirty = true
-    storage.rift_rail_cs2_topology_id = nil
-
-    -- 初始化所有的全局生命周期标记 (新存档天生完美，无需任何旧档迁移)
-    storage.collider_migration_done = true
-    storage.rift_rail_teleport_cache_calculated = true
-    storage.rift_rail_cs2_toggle_migrated = true
-    storage.rift_rail_cybersyn_fully_purged = true
-    storage.rift_rail_ltn_remote_purged = true
-    storage.rift_rail_ltn_table_migrated = true
-    storage.hub_and_spoke_migrated = true
-    storage.portal_stats_migrated = true
-    storage.destroy_tracking_v2_migrated = true
-    storage.destroy_tracking_v3_migrated = true
-    storage.rift_rail_cs2_retopologized_v1 = true
+    apply_root_storage_schema(true)
 end
 
 --- [阶段二：老兵补丁]
 --- 仅在 script.on_configuration_changed (配置/版本变更) 时调用。
---- 负责检查旧存档在升级后，是否缺失了新版本引入的最外层根表，并安全补齐。
+--- 按总表补齐旧存档缺失的根键，并保留已存在的值。
 function State.patch_missing_root_tables()
-    if not storage.rift_rails then storage.rift_rails = {} end
-    if not storage.next_rift_id then storage.next_rift_id = 1 end
-    if not storage.rift_rail_id_map then storage.rift_rail_id_map = {} end
-
-    if not storage.collider_to_portal then storage.collider_to_portal = {} end
-    if not storage.collider_map then storage.collider_map = {} end
-    if not storage.destroy_registrations then storage.destroy_registrations = {} end
-    if not storage.portal_destroy_registrations then storage.portal_destroy_registrations = {} end
-    if not storage.active_teleporter_list then storage.active_teleporter_list = {} end
-    if not storage.active_teleporters then storage.active_teleporters = {} end
-    if not storage.rift_rail_preview_renders then storage.rift_rail_preview_renders = {} end
-    if not storage.rift_rail_player_settings then storage.rift_rail_player_settings = {} end
-
-    -- LTN 兼容数据兜底
-    if not storage.rift_rail_ltn_routing_table then storage.rift_rail_ltn_routing_table = {} end
-    if not storage.rr_ltn_pools then storage.rr_ltn_pools = {} end
-    if not storage.ltn_stops then storage.ltn_stops = {} end
-
-    -- CS2 兼容数据兜底
-    if not storage.rr_cs2_handoff_by_old_train_id then storage.rr_cs2_handoff_by_old_train_id = {} end
-    if not storage.rr_cs2_old_train_by_delivery_id then storage.rr_cs2_old_train_by_delivery_id = {} end
-    if not storage.rr_cs2_route_cache then storage.rr_cs2_route_cache = { by_surface = {} } end
-    if storage.rr_cs2_route_cache_dirty == nil then storage.rr_cs2_route_cache_dirty = true end
-
-    -- 生命周期标记防空兜底 (老存档如果没这些标记，统统视为未迁移 false)
-    if storage.collider_migration_done == nil then storage.collider_migration_done = false end
-    if storage.rift_rail_teleport_cache_calculated == nil then storage.rift_rail_teleport_cache_calculated = false end
-    if storage.rift_rail_cs2_toggle_migrated == nil then storage.rift_rail_cs2_toggle_migrated = false end
-    if storage.rift_rail_cybersyn_fully_purged == nil then storage.rift_rail_cybersyn_fully_purged = false end
-    if storage.rift_rail_ltn_remote_purged == nil then storage.rift_rail_ltn_remote_purged = false end
-    if storage.rift_rail_ltn_table_migrated == nil then storage.rift_rail_ltn_table_migrated = false end
-    if storage.hub_and_spoke_migrated == nil then storage.hub_and_spoke_migrated = false end
-    if storage.portal_stats_migrated == nil then storage.portal_stats_migrated = false end
-    if storage.destroy_tracking_v2_migrated == nil then storage.destroy_tracking_v2_migrated = false end
-    if storage.destroy_tracking_v3_migrated == nil then storage.destroy_tracking_v3_migrated = false end
-    if storage.rift_rail_cs2_retopologized_v1 == nil then storage.rift_rail_cs2_retopologized_v1 = false end
+    apply_root_storage_schema(false)
 end
 
 --- 清理旧版销毁追踪迁移遗留状态，为 v3 显式 registration_number 映射重建让路。

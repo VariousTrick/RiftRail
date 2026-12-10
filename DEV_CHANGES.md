@@ -6,6 +6,47 @@
 > [EN] Note: This file is used to record every change during the unreleased development phase.
 > Rules: Append new changes to the very top (reverse chronological order), including the date, modified files, and details of the changes. You can write in any language (English, Chinese, etc.); others will use translation tools to read it.
 
+## 2026-12-10（v0.14.6 补充：迁移日志去误报与子系统所有权整理）
+
+**改动摘要**：消除空存档/无改动时仍打印的迁移日志，并将 CS2 拓扑重置、销毁追踪重建归还给各自子系统模块，同时修复 `active_teleporter_list` 的旧档补全顺序问题。
+
+### 具体改动
+
+- `RiftRail/scripts/migrations.lua`
+  - `rename_carriage_to_car`、`unified_multi_pairing`、`state_machine_refactor` 改为统计实际改动数，仅在确有转换时打印日志，避免新档或重复配置变更时的误导性“开始/完成”输出。
+  - `build_active_teleporter_list` 改为对 `active_teleporter_list` 与 `active_teleporters` 做双向一致性修复：取两者并集、按 `unit_number` 去重后原地重建，覆盖“列表空、字典有”和“字典空、列表有”两种历史存档；同时检测列表内重复项与缺少 `unit_number` 的脏条目，避免误判为一致。
+  - `run_all` 开头自行调用 `State.patch_missing_root_tables()`，迁移入口不再依赖外部调用顺序来保证根表存在。
+  - `rebuild_destroy_tracking_v3` 改为调用 `Builder.rebuild_destroy_tracking()`，迁移侧只负责编排与标记。
+  - `retopologize_cs2` 改为调用 `CS2.reset_topology()`，不再直接操作 CS2 拓扑缓存字段或重复实现远程调用回退逻辑。
+- `RiftRail/scripts/builder.lua`
+  - 新增 `Builder.rebuild_destroy_tracking()`，复用已有 `register_destroy_tracking` 逻辑，统一运行时与迁移生成的销毁追踪结构；使用显式根表守卫，避免 `or {}` 兜底。
+- `RiftRail/scripts/compat/cs2.lua`
+  - 新增 `CS2.reset_topology()`；未启用 cybersyn2 的空壳模块也提供同名接口。真实模块内不再重复判断 cybersyn2 是否启用。
+- `RiftRail/scripts/teleport.lua`
+  - `add_to_active` 恢复为纯业务插入，不再懒创建列表或扫描列表；列表存在性由 `State` 在存档边界保证。
+  - 二分插入逻辑抽为 `insert_into_active_list`，降低 `add_to_active` 的阅读负担。
+- `RiftRail/scripts/state.lua`
+  - 将根表初始化与旧档补丁统一为一份声明式清单 `ROOT_STORAGE_SCHEMA`，新档默认值与旧档补丁值在同一条目内声明，避免两处清单漂移。
+  - 清单使用顺序数组与工厂函数，保证初始化顺序确定且每次生成独立表引用；加载期校验重复键。
+  - 移除无任何读取点的死标志 `hub_and_spoke_migrated`、`destroy_tracking_v2_migrated`。
+- `RiftRail/control.lua`
+  - 向 `Migrations.init` 注入 `CS2` 依赖。
+- `CONTRIBUTING.md`
+  - 同步更新根表清单、迁移只修复不建表、迁移日志、标记使用边界、子系统所有权、空壳接口完整性及提交前验证等规范。
+
+### 验证
+
+- 空存档场景运行四个被点名的迁移函数，确认日志数为 0。
+- 旧存档场景确认 `carriage -> car`、多对多结构、状态机仍正常转换并产生对应日志。
+- 旧存档“列表为空、字典有数据”和“字典为空、列表有数据”两种方向都能原地恢复，并打印恢复数量。
+- 字典与列表成员一致时不写入、不打印日志。
+- 列表含重复项或缺少 `unit_number` 的脏条目时，即使数量恰好与字典相同也能继续修复。
+- 确认 `run_all` 在未预先调用根表补丁时也能自行补齐根表。
+- 用改造前实现做对照：新档、空旧档、已有数据旧档、损坏 false 值旧档四种场景的根表内容完全一致。
+- 确认销毁追踪重建会跳过碰撞器、登记 shell 与车站并补齐子实体 `unit_number`。
+- 通过修改文件的 `luac -p` 语法检查。
+- 更新归入 `0.14.6`，未修改 `RiftRail/info.json` 版本号。
+
 ## 2026-12-10（v0.14.6 补充：异常中止时保留出口残余列车状态）
 
 **改动摘要**：分离正常完成与异常中止的出口收尾，避免对不完整编组强制执行正常完成时的列车状态处理。
