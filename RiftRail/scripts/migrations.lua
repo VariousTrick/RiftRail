@@ -9,12 +9,13 @@ local Migrations = {}
 -- ============================================================================
 -- 依赖注入
 -- ============================================================================
-local State, LTN, Util, Builder
+local State, LTN, Util, Builder, CS2
 function Migrations.init(deps)
     State   = deps.State
     LTN     = deps.LTN
     Util    = deps.Util
     Builder = deps.Builder
+    CS2     = deps.CS2
 end
 
 -- ============================================================================
@@ -69,40 +70,102 @@ end
 -- 目的：将 carriage_ahead/behind 重命名为 exit_car/entry_car
 -- 触发条件：检测到旧键名存在
 function Migrations.rename_carriage_to_car()
-    if storage.rift_rails then
-        log("[Migration] 开始执行存储键名迁移 (carriage -> car)...")
-        for _, portaldata in pairs(storage.rift_rails) do
-            if portaldata.carriage_ahead and not portaldata.exit_car then
-                portaldata.exit_car = portaldata.carriage_ahead
-                portaldata.carriage_ahead = nil
-            end
+    if not storage.rift_rails then
+        return
+    end
 
-            -- 迁移 carriage_behind -> entry_car
-            if portaldata.carriage_behind and not portaldata.entry_car then
-                portaldata.entry_car = portaldata.carriage_behind
-                portaldata.carriage_behind = nil
-            end
+    local renamed_count = 0
+    for _, portaldata in pairs(storage.rift_rails) do
+        if portaldata.carriage_ahead and not portaldata.exit_car then
+            portaldata.exit_car = portaldata.carriage_ahead
+            portaldata.carriage_ahead = nil
+            renamed_count = renamed_count + 1
         end
+
+        -- 迁移 carriage_behind -> entry_car
+        if portaldata.carriage_behind and not portaldata.entry_car then
+            portaldata.entry_car = portaldata.carriage_behind
+            portaldata.carriage_behind = nil
+            renamed_count = renamed_count + 1
+        end
+    end
+
+    if renamed_count > 0 then
+        log("[Migration] 存储键名迁移完成 (carriage -> car)，共重命名 " .. renamed_count .. " 项。")
     end
 end
 
 -- ============================================================================
--- [迁移任务 4] v0.4 -> v0.5: 构建活跃传送列表
+-- [迁移任务 4] v0.4 -> v0.5: 修复活跃传送列表
 -- ============================================================================
--- 目的：为 GC 优化创建数组结构的活跃传送器列表
--- 触发条件：active_teleporter_list 不存在
+-- 目的：修复旧档中字典与列表成员不一致的历史问题（两个方向都要修）
+-- 触发条件：两份容器的成员数量或成员集合不一致
 function Migrations.build_active_teleporter_list()
-    if not storage.active_teleporter_list then
-        storage.active_teleporter_list = {}
-        if storage.active_teleporters then
-            for _, portaldata in pairs(storage.active_teleporters) do
-                table.insert(storage.active_teleporter_list, portaldata)
-            end
-            table.sort(storage.active_teleporter_list, function(a, b)
-                return a.unit_number < b.unit_number
-            end)
+    local list = storage.active_teleporter_list
+    local dict = storage.active_teleporters
+
+    -- 根表由 State 在存档边界负责创建，迁移这里只修复内容，不建表。
+    if not (list and dict) then
+        return
+    end
+
+    -- 收集两份容器的并集，按 unit_number 去重：
+    -- 覆盖“列表空、字典有”和“字典空、列表有”两种历史情况。
+    local merged, seen = {}, {}
+    local list_has_duplicate = false
+    local list_entry_count = 0
+    local function collect(portaldata)
+        local unit_number = portaldata and portaldata.unit_number
+        if unit_number and not seen[unit_number] then
+            seen[unit_number] = true
+            merged[#merged + 1] = portaldata
         end
     end
+
+    for _, portaldata in ipairs(list) do
+        local unit_number = portaldata and portaldata.unit_number
+        if unit_number then
+            if seen[unit_number] then
+                list_has_duplicate = true
+            end
+            collect(portaldata)
+            list_entry_count = list_entry_count + 1
+        end
+    end
+    for _, portaldata in pairs(dict) do
+        collect(portaldata)
+    end
+
+    local dict_count = 0
+    for _ in pairs(dict) do
+        dict_count = dict_count + 1
+    end
+
+    -- 成员、数量、列表无重复项且无脏条目时，才认为无需修复。
+    if not list_has_duplicate
+        and list_entry_count == #list
+        and #list == dict_count
+        and #merged == #list then
+        return
+    end
+
+    -- 原地清空并回填，避免修复时替换表引用。
+    for i = #list, 1, -1 do
+        list[i] = nil
+    end
+    for unit_number in pairs(dict) do
+        dict[unit_number] = nil
+    end
+
+    table.sort(merged, function(a, b)
+        return (a.unit_number or 0) < (b.unit_number or 0)
+    end)
+    for _, portaldata in ipairs(merged) do
+        list[#list + 1] = portaldata
+        dict[portaldata.unit_number] = portaldata
+    end
+
+    log("[Migration] 已修复活跃传送列表，共恢复 " .. #merged .. " 个传送门。")
 end
 
 -- ============================================================================
@@ -157,9 +220,8 @@ end
 -- 触发条件：storage.rift_rails 存在
 function Migrations.unified_multi_pairing()
     if storage.rift_rails then
-        log("[Migration] 开始执行多对多架构统一迁移 (v0.9.0-v0.10.1)...")
-
         local neutral_paired_count = 0
+        local converted_count = 0
         for _, portal in pairs(storage.rift_rails) do
             -- 中立模式旧配对清理
             if portal.mode == "neutral" and portal.paired_to_id then
@@ -176,6 +238,7 @@ function Migrations.unified_multi_pairing()
                 -- 1. 结构初始化：确保所有出口都有 source_ids 表
                 if not portal.source_ids then
                     portal.source_ids = {}
+                    converted_count = converted_count + 1
                 end
 
                 -- 2. 数据转换：将旧的单一配对转换为带缓存的来源列表
@@ -192,6 +255,7 @@ function Migrations.unified_multi_pairing()
 
                     -- 清空出口的配对指针，标志着它正式转为多对一被动模式
                     portal.paired_to_id = nil
+                    converted_count = converted_count + 1
                 end
 
                 -- 3. 升级现有 source_ids 结构（v0.10.1 实体ID缓存）
@@ -205,6 +269,7 @@ function Migrations.unified_multi_pairing()
                                 unit_number = source.shell.unit_number,
                             }
                             log("[Migration] 出口 ID " .. portal.id .. " 升级 source_ids[" .. source_id .. "] 为缓存结构")
+                            converted_count = converted_count + 1
                         end
                     end
                 end
@@ -219,6 +284,7 @@ function Migrations.unified_multi_pairing()
                 -- 1. 结构初始化：确保所有入口都有 target_ids 表
                 if not portal.target_ids then
                     portal.target_ids = {}
+                    converted_count = converted_count + 1
                 end
 
                 -- 2. 数据转换：将旧的单一配对转换为带缓存的目标列表
@@ -235,6 +301,7 @@ function Migrations.unified_multi_pairing()
 
                     -- 清空旧字段，完成数据结构升级
                     portal.paired_to_id = nil
+                    converted_count = converted_count + 1
                 end
 
                 -- 3. 升级现有 target_ids 结构（v0.10.1 实体ID缓存）
@@ -248,6 +315,7 @@ function Migrations.unified_multi_pairing()
                                 unit_number = target.shell.unit_number,
                             }
                             log("[Migration] 入口 ID " .. portal.id .. " 升级 target_ids[" .. target_id .. "] 为缓存结构")
+                            converted_count = converted_count + 1
                         end
                     end
                 end
@@ -258,7 +326,9 @@ function Migrations.unified_multi_pairing()
             log("[Migration] 清理中立配对: " .. neutral_paired_count .. " 个")
             game.print({ "messages.rift-rail-migration-neutral-pairs-cleared", neutral_paired_count })
         end
-        log("[Migration] 多对多架构统一迁移完成。")
+        if converted_count > 0 then
+            log("[Migration] 多对多架构统一迁移完成，共升级 " .. converted_count .. " 项配对结构。")
+        end
     end
 end
 
@@ -415,6 +485,7 @@ end
 -- 触发条件：存在标志位未迁移的情况 (以 portaldata.state 为准)
 function Migrations.state_machine_refactor()
     if storage.rift_rails then
+        local converted_count = 0
         for _, portaldata in pairs(storage.rift_rails) do
             if portaldata.state == nil then
                 if portaldata.collider_needs_rebuild then
@@ -431,9 +502,12 @@ function Migrations.state_machine_refactor()
                 portaldata.collider_needs_rebuild = nil
                 portaldata.is_teleporting = nil
                 -- waiting_car 不能删，因为它保存了列车实体的引用
+                converted_count = converted_count + 1
             end
         end
-        log("[Migration] 已完成传送门状态机数据的转换。")
+        if converted_count > 0 then
+            log("[Migration] 已完成传送门状态机数据的转换，共处理 " .. converted_count .. " 个传送门。")
+        end
     end
 end
 
@@ -441,50 +515,17 @@ end
 -- [迁移任务 12] v0.13.13 销毁追踪 registration_number 显式映射重建
 -- ============================================================================
 function Migrations.rebuild_destroy_tracking_v3()
-    if storage.rift_rails and not storage.destroy_tracking_v3_migrated then
-        log("[Migration] 正在重建 v3 销毁追踪映射...")
-        storage.destroy_registrations = {}
-        storage.portal_destroy_registrations = {}
-        for _, portaldata in pairs(storage.rift_rails) do
-            if portaldata.shell and portaldata.shell.valid then
-                local registration_number = script.register_on_object_destroyed(portaldata.shell)
-                storage.destroy_registrations[registration_number] = {
-                    portal_unit_number = portaldata.unit_number,
-                    portal_id = portaldata.id,
-                    entity_unit_number = portaldata.shell.unit_number,
-                    entity_name = portaldata.shell.name,
-                    role = "shell",
-                    fatal = true,
-                }
-                storage.portal_destroy_registrations[portaldata.unit_number] = storage.portal_destroy_registrations[portaldata.unit_number] or {}
-                storage.portal_destroy_registrations[portaldata.unit_number][registration_number] = true
-            end
-            if portaldata.children then
-                for _, child_data in pairs(portaldata.children) do
-                    if child_data.entity and child_data.entity.valid then
-                        -- 补齐 unit_number
-                        child_data.unit_number = child_data.entity.unit_number
-                        -- 为旧档非碰撞器子实体补打钢印
-                        if child_data.entity.name ~= "rift-rail-collider" then
-                            local registration_number = script.register_on_object_destroyed(child_data.entity)
-                            storage.destroy_registrations[registration_number] = {
-                                portal_unit_number = portaldata.unit_number,
-                                portal_id = portaldata.id,
-                                entity_unit_number = child_data.entity.unit_number,
-                                entity_name = child_data.entity.name,
-                                role = child_data.entity.name,
-                                fatal = true,
-                            }
-                            storage.portal_destroy_registrations[portaldata.unit_number] = storage.portal_destroy_registrations[portaldata.unit_number] or {}
-                            storage.portal_destroy_registrations[portaldata.unit_number][registration_number] = true
-                        end
-                    end
-                end
-            end
-        end
-        storage.destroy_tracking_v3_migrated = true
-        log("[Migration] v3 销毁追踪映射重建完成。")
+    if not (storage.rift_rails and not storage.destroy_tracking_v3_migrated) then
+        return
     end
+    if not (Builder and Builder.rebuild_destroy_tracking) then
+        return
+    end
+
+    log("[Migration] 正在重建 v3 销毁追踪映射...")
+    Builder.rebuild_destroy_tracking()
+    storage.destroy_tracking_v3_migrated = true
+    log("[Migration] v3 销毁追踪映射重建完成。")
 end
 
 -- ============================================================================
@@ -572,16 +613,12 @@ function Migrations.retopologize_cs2()
         return
     end
 
-    -- 强制清除历史残留的旧拓扑缓存 ID，确保老存档升级时向 CS2 申请全新的拓扑对象
-    storage.rift_rail_cs2_topology_id = nil
-
     if script.active_mods["cybersyn2"] then
         log("[Migration] 正在擦除旧拓扑缓存并触发 CS2 拓扑全自动重新计算...")
-        local ok = pcall(remote.call, "cybersyn2", "retopologize")
-        if not ok then
-            pcall(remote.call, "cybersyn2", "rebuild_train_topologies")
-        end
     end
+
+    -- 拓扑缓存的清理与重建协议由 CS2 兼容模块统一负责，迁移只负责编排与标记
+    CS2.reset_topology()
 
     storage.rift_rail_cs2_retopologized_v1 = true
 end
@@ -590,6 +627,9 @@ end
 -- 主入口：按顺序执行所有迁移任务
 -- ============================================================================
 function Migrations.run_all()
+    -- 迁移入口自行保证根表存在，避免依赖外部调用顺序。
+    State.patch_missing_root_tables()
+
     -- 基础结构迁移（v0.1-v0.5）
     Migrations.build_id_map()
     Migrations.fix_children_relative_pos()

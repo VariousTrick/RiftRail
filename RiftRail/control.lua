@@ -145,6 +145,7 @@ if Migrations.init then
         Util         = Util,
         TeleportMath = TeleportMath,
         Builder      = Builder,
+        CS2          = CS2Compat,
     })
 end
 

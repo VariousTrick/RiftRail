@@ -121,18 +121,9 @@ end
 -- 活跃列表管理辅助函数 (GC 优化)
 -- =================================================================================
 
--- 添加到活跃列表
--- 【性能重构】使用二分查找插入，替换 table.sort
-local function add_to_active(portaldata)
-    if not portaldata or not portaldata.unit_number then
-        return
-    end
-    -- 将传送门加入活跃列表
-    if storage.active_teleporters[portaldata.unit_number] then
-        return -- 已经在列表中，无需重复添加
-    end
-
-    storage.active_teleporters[portaldata.unit_number] = portaldata
+-- 将传送门按 unit_number 有序插入活跃列表。
+-- 约定：storage.active_teleporter_list 由 State 在存档边界保证存在，这里不再懒创建。
+local function insert_into_active_list(portaldata)
     local list = storage.active_teleporter_list
     local unit_number = portaldata.unit_number
 
@@ -149,6 +140,20 @@ local function add_to_active(portaldata)
         end
     end
     table.insert(list, pos, portaldata)
+end
+
+-- 添加到活跃列表
+-- 【性能重构】使用二分查找插入，替换 table.sort
+local function add_to_active(portaldata)
+    if not portaldata or not portaldata.unit_number then
+        return
+    end
+    if storage.active_teleporters[portaldata.unit_number] then
+        return -- 已经在活跃集合中，无需重复添加
+    end
+
+    storage.active_teleporters[portaldata.unit_number] = portaldata
+    insert_into_active_list(portaldata)
 end
 
 -- =========================================================================
