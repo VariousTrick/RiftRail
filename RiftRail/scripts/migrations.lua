@@ -517,6 +517,52 @@ function Migrations.add_portal_stats()
 end
 
 -- ============================================================================
+-- 传送会话设置缓存迁移
+-- ============================================================================
+--- 为升级前已锁定出口的传送会话补齐设置缓存。
+function Migrations.migrate_active_teleport_settings()
+    for _, entry_portal in ipairs(storage.active_teleporter_list or {}) do
+        if entry_portal and entry_portal.locked_exit_unit_number then
+            entry_portal.placement_interval = entry_portal.placement_interval or settings.global["rift-rail-placement-interval"].value
+
+            local exit_portal = State.get_portaldata_by_unit_number(entry_portal.locked_exit_unit_number)
+            if exit_portal then
+                exit_portal.cached_teleport_speed = exit_portal.cached_teleport_speed or settings.global["rift-rail-teleport-speed"].value
+            end
+        end
+    end
+end
+
+-- ============================================================================
+-- 默认出口迁移
+-- ============================================================================
+local function is_valid_default_exit(entry_portal, target_id)
+    if not (target_id and entry_portal.target_ids and entry_portal.target_ids[target_id]) then
+        return false
+    end
+
+    local target = State.get_portaldata_by_id(target_id)
+    return target ~= nil and target.mode == "exit" and target.shell ~= nil and target.shell.valid
+end
+
+--- 修复入口默认出口，使其指向当前仍有效的已配对出口。
+function Migrations.migrate_default_exits()
+    for _, portaldata in pairs(storage.rift_rails or {}) do
+        if portaldata.mode ~= "entry" then
+            portaldata.default_exit_id = nil
+        elseif not is_valid_default_exit(portaldata, portaldata.default_exit_id) then
+            local next_default_id = nil
+            for target_id in pairs(portaldata.target_ids or {}) do
+                if is_valid_default_exit(portaldata, target_id) and (not next_default_id or target_id < next_default_id) then
+                    next_default_id = target_id
+                end
+            end
+            portaldata.default_exit_id = next_default_id
+        end
+    end
+end
+
+-- ============================================================================
 -- CS2 拓扑重新计算迁移
 -- ============================================================================
 -- 目的：CS2 重构拓扑插件 API 后，在配置更新时触发拓扑重新计算并重置历史旧节点拓扑指针
@@ -563,6 +609,8 @@ function Migrations.run_all()
     Migrations.patch_cs2_enabled_default()
     Migrations.rebuild_legacy_colliders()
     Migrations.state_machine_refactor()
+    Migrations.migrate_default_exits()
+    Migrations.migrate_active_teleport_settings()
     Migrations.rebuild_destroy_tracking_v3()
     Migrations.add_portal_stats()
     Migrations.retopologize_cs2()

@@ -32,6 +32,34 @@ local function count_connections(id_table)
     return count
 end
 
+local function is_valid_exit_target(entry_data, target_id)
+    if not (target_id and entry_data.target_ids and entry_data.target_ids[target_id]) then
+        return false
+    end
+
+    local target = State.get_portaldata_by_id(target_id)
+    return target ~= nil and target.mode == "exit" and target.shell ~= nil and target.shell.valid
+end
+
+local function reconcile_default_exit(entry_data)
+    if entry_data.mode ~= "entry" then
+        entry_data.default_exit_id = nil
+        return
+    end
+
+    if is_valid_exit_target(entry_data, entry_data.default_exit_id) then
+        return
+    end
+
+    local next_default_id = nil
+    for target_id in pairs(entry_data.target_ids or {}) do
+        if is_valid_exit_target(entry_data, target_id) and (not next_default_id or target_id < next_default_id) then
+            next_default_id = target_id
+        end
+    end
+    entry_data.default_exit_id = next_default_id
+end
+
 ---@param deps LogicDeps
 function Logic.init(deps)
     State    = deps.State
@@ -381,6 +409,7 @@ function Logic.set_mode(player_index, portal_id, mode, skip_sync)
                 -- 建议保持原样或重置为中立。为了安全，重置为中立比较好。
                 -- 这里直接修改数据，不调用 set_mode 以免递归
                 src_data.mode = "neutral"
+                reconcile_default_exit(src_data)
                 -- 注意：这里简单处理了，实际上可能需要触发源端的GUI刷新
             end
             -- 检查刚刚被断开的来源
@@ -394,6 +423,7 @@ function Logic.set_mode(player_index, portal_id, mode, skip_sync)
 
     -- 应用新模式
     my_data.mode = mode
+    reconcile_default_exit(my_data)
 
     -- LTN 回调
     if LTN and LTN.on_portal_mode_changed then
@@ -545,6 +575,8 @@ function Logic.pair_portals(player_index, source_id, target_id)
     if target.mode == "neutral" then
         Logic.set_mode(player_index, target_id, "exit", true)
     end
+
+    reconcile_default_exit(source)
 
     -- 5. 反馈消息
     local source_display = build_display_name(source)
@@ -809,6 +841,7 @@ function Logic.unpair_portals_specific(player_index, source_id, target_id)
     if source.target_ids then
         source.target_ids[target_id] = nil
     end
+    reconcile_default_exit(source)
 
     -- 2. 清理目标 (Exit) 的记录
     if target.source_ids then
@@ -854,7 +887,7 @@ function Logic.set_default_exit(player_index, entry_unit_number, target_exit_id)
     end
 
     -- 验证: 必须是入口，且目标ID必须在已连接列表中
-    if entry_data.mode == "entry" and entry_data.target_ids and entry_data.target_ids[target_exit_id] then
+    if entry_data.mode == "entry" and is_valid_exit_target(entry_data, target_exit_id) then
         entry_data.default_exit_id = target_exit_id
 
         -- 获取目标名称用于提示

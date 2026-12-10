@@ -6,6 +6,32 @@
 > [EN] Note: This file is used to record every change during the unreleased development phase.
 > Rules: Append new changes to the very top (reverse chronological order), including the date, modified files, and details of the changes. You can write in any language (English, Chinese, etc.); others will use translation tools to read it.
 
+## 2026-12-10（v0.14.6 补充：传送会话缓存与默认出口维护）
+
+**改动摘要**：将传送速度和放置间隔固定为会话级缓存，在首节车厢即将克隆时采集列车状态；同时在配对关系变化和存档迁移时维护默认出口，避免运行时懒加载及失效目标被选中。
+
+### 具体改动
+
+- `RiftRail/scripts/logic.lua`
+  - 在配对、解绑、模式变更时维护入口的默认出口；默认值失效时，确定性地选择仍有效的出口。
+  - 手动设置默认出口时验证目标仍是有效的已配对出口。
+- `RiftRail/scripts/migrations.lua`
+  - 在配置变更时修复旧存档的默认出口，并为升级前已锁定出口的活动会话补齐速度与放置间隔缓存。
+- `RiftRail/scripts/teleport.lua`
+  - 在入口会话取得出口锁时缓存传送速度和放置间隔，活动会话后续直接使用缓存值。
+  - 将首节列车状态快照放在出口检查通过、即将克隆时执行；出口目标解析要求目标仍处于出口模式。
+  - 移除默认出口选择中的运行时自动提拔逻辑。
+- `RiftRail/scripts/teleport_system/teleport_utils.lua`
+  - 恢复列车状态时直接使用会话缓存，不再回退读取全局设置或默认手动模式。
+- `RiftRail/changelog.txt`
+  - 在 `0.14.6` 条目下补充默认出口修复与会话参数缓存说明。
+
+### 行为边界
+
+- 当前会话使用取得出口锁时的设置值；此后修改全局设置仅影响后续会话。
+- 首节列车状态在通过出口相关检查后采集，避免堵塞等待期间过早保存状态。
+- 保持 `RiftRail/info.json` 版本号不变，更新记录仍归入 `0.14.6`。
+
 ## 2026-12-09（v0.14.6 补充：异常传送中止收尾）
 
 **改动摘要**：区分正常传送完成与异常中止，避免出口编组不完整时广播正常抵达事件，并在入口传送门被移除时清理仍由其锁定的出口会话。
