@@ -450,10 +450,21 @@ end
 -- =================================================================================
 -- 结束传送：清理状态，恢复数据
 -- =================================================================================
+---@param exit_portaldata PortalData 出口数据 / Exit portal data
+---@return boolean 是否销毁了有效的引导车
+local function destroy_exit_leader(exit_portaldata)
+    local leadertrain = exit_portaldata.leadertrain
+    local leader_destroyed = leadertrain ~= nil and leadertrain.valid
+    if leader_destroyed then
+        leadertrain.destroy()
+    end
+    exit_portaldata.leadertrain = nil
+    return leader_destroyed
+end
+
 ---@param entry_portaldata PortalData 入口数据 / Entry portal data
 ---@param exit_portaldata PortalData 出口数据 / Exit portal data
----@param raise_arrival boolean 是否广播正常抵达事件 / Whether to raise the arrival event
-local function finalize_exit_session(entry_portaldata, exit_portaldata, raise_arrival)
+local function finalize_exit_session(entry_portaldata, exit_portaldata)
     -- 在销毁引导车前读取列车索引
     local final_train = nil
     local actual_index_before_cleanup = nil
@@ -465,12 +476,7 @@ local function finalize_exit_session(entry_portaldata, exit_portaldata, raise_ar
     end
 
     -- 销毁引导车（会导致列车对象失效并重新创建）
-    local leader_destroyed = false
-    if exit_portaldata.leadertrain and exit_portaldata.leadertrain.valid then
-        exit_portaldata.leadertrain.destroy()
-        exit_portaldata.leadertrain = nil
-        leader_destroyed = true -- 标记：列车已经被物理截断
-    end
+    local leader_destroyed = destroy_exit_leader(exit_portaldata)
 
     -- 仅当引导车被销毁，导致旧火车对象失效时，才重新获取！
     if leader_destroyed and exit_portaldata.exit_car and exit_portaldata.exit_car.valid then
@@ -498,9 +504,7 @@ local function finalize_exit_session(entry_portaldata, exit_portaldata, raise_ar
         -- 使用统一函数恢复状态 (参数 true 代表同时恢复速度，必须在 cleanup 之后执行)
         TeleportUtils.restore_train_state(final_train, exit_portaldata, true, final_target_index)
 
-        if raise_arrival then
-            raise_arrived_event(entry_portaldata, exit_portaldata, final_train, entry_portaldata.restored_guis)
-        end
+        raise_arrived_event(entry_portaldata, exit_portaldata, final_train, entry_portaldata.restored_guis)
     end
 
     reset_exit_session(exit_portaldata)
@@ -511,7 +515,7 @@ end
 ---@param exit_portaldata PortalData|nil 出口数据 / Exit portal data
 local function finalize_sequence(entry_portaldata, exit_portaldata)
     if exit_portaldata then
-        finalize_exit_session(entry_portaldata, exit_portaldata, true)
+        finalize_exit_session(entry_portaldata, exit_portaldata)
     end
 
     reset_entry_session(entry_portaldata)
@@ -527,7 +531,9 @@ end
 ---@param exit_portaldata PortalData|nil 出口数据 / Exit portal data
 local function abort_sequence(entry_portaldata, exit_portaldata)
     if exit_portaldata then
-        finalize_exit_session(entry_portaldata, exit_portaldata, false)
+        -- 异常中止时可能只剩部分车厢，由游戏处理拆分后的列车状态。
+        destroy_exit_leader(exit_portaldata)
+        reset_exit_session(exit_portaldata)
     end
 
     reset_entry_session(entry_portaldata)

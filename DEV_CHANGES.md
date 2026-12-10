@@ -6,6 +6,21 @@
 > [EN] Note: This file is used to record every change during the unreleased development phase.
 > Rules: Append new changes to the very top (reverse chronological order), including the date, modified files, and details of the changes. You can write in any language (English, Chinese, etc.); others will use translation tools to read it.
 
+## 2026-12-10（v0.14.6 补充：异常中止时保留出口残余列车状态）
+
+**改动摘要**：分离正常完成与异常中止的出口收尾，避免对不完整编组强制执行正常完成时的列车状态处理。
+
+### 具体改动
+
+- `RiftRail/scripts/teleport.lua`
+  - 正常完成时仍清理临时中断站、恢复列车模式与传送速度，并广播抵达事件。
+  - 异常中止时销毁引导车、释放出口锁并清理入口会话，不再对残余出口列车执行上述正常完成处理。
+
+### 验证
+
+- 通过修改文件的 Lua 语法检查和 `git diff --check`。
+- 更新归入 `0.14.6`，未修改 `RiftRail/info.json` 版本号。
+
 ## 2026-12-10（v0.14.6 补充：模式切换时维护配对方向）
 
 **改动摘要**：调整入口与出口切换时的配对处理，避免改变伙伴建筑模式或留下单向配对记录。
