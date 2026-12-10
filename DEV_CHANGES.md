@@ -6,6 +6,26 @@
 > [EN] Note: This file is used to record every change during the unreleased development phase.
 > Rules: Append new changes to the very top (reverse chronological order), including the date, modified files, and details of the changes. You can write in any language (English, Chinese, etc.); others will use translation tools to read it.
 
+## 2026-12-10（v0.14.6 补充：模式切换时维护配对方向）
+
+**改动摘要**：调整入口与出口切换时的配对处理，避免改变伙伴建筑模式或留下单向配对记录。
+
+### 具体改动
+
+- `RiftRail/scripts/logic.lua`
+  - 双方互相记录且各自只有一个连接时，切换入口/出口会交换双方模式并反转配对方向。
+  - 多配对或配对索引不完整时，仅解除被切换传送门的相关连接，伙伴模式及其他连接保持不变。
+  - 切换为中立时解除配对，保留伙伴模式。
+  - 解除连接时同步清理双方索引、重选入口默认出口，并在连接归零时关闭对应物流开关。
+  - 模式互换时刷新双方碰撞器、车站限制及 LTN/CS2 状态。
+  - 补充模式切换辅助函数的中文职责说明，并恢复配对流程连续的步骤编号。
+
+### 验证
+
+- 通过定向模拟检查两种单配对角色互换、共享出口解绑、多来源出口解绑及默认出口保留。
+- 通过修改文件的 Lua 语法检查和 `git diff --check`。
+- 更新归入 `0.14.6`，未修改 `RiftRail/info.json` 版本号。
+
 ## 2026-12-10（v0.14.6 补充：传送会话缓存与默认出口维护）
 
 **改动摘要**：将传送速度和放置间隔固定为会话级缓存，在首节车厢即将克隆时采集列车状态；同时在配对关系变化和存档迁移时维护默认出口，避免运行时懒加载及失效目标被选中。

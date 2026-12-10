@@ -60,6 +60,88 @@ local function reconcile_default_exit(entry_data)
     entry_data.default_exit_id = next_default_id
 end
 
+--- 记录一条入口到出口的配对关系。
+--- 入口通过 target_ids 保存出口，出口通过 source_ids 保存入口。
+---@param source PortalData 入口
+---@param target PortalData 出口
+local function set_pair_link(source, target)
+    source.target_ids = source.target_ids or {}
+    target.source_ids = target.source_ids or {}
+    source.target_ids[target.id] = {
+        custom_id = target.id,
+        unit_number = target.shell.unit_number,
+    }
+    target.source_ids[source.id] = {
+        custom_id = source.id,
+        unit_number = source.shell.unit_number,
+    }
+end
+
+--- 判断模式切换时能否保留并反转现有配对。
+--- 仅处理入口改出口或出口改入口；要求双方各自只有这条连接，且两侧索引互相对应。
+--- 条件不满足或任一实体失效时返回 nil，由调用方解除当前传送门的连接。
+---@param portaldata PortalData 正在切换模式的传送门
+---@param new_mode string 切换后的模式
+---@return PortalData|nil entry 当前配对的入口
+---@return PortalData|nil exit 当前配对的出口
+local function get_single_reverse_pair(portaldata, new_mode)
+    local entry
+    local exit
+
+    if portaldata.mode == "entry" and new_mode == "exit" then
+        if count_connections(portaldata.target_ids) ~= 1 then
+            return nil
+        end
+
+        local target_id = next(portaldata.target_ids)
+        entry = portaldata
+        exit = State.get_portaldata_by_id(target_id)
+        if not (exit and exit.mode == "exit" and exit.source_ids
+                and count_connections(exit.source_ids) == 1 and exit.source_ids[entry.id]) then
+            return nil
+        end
+    elseif portaldata.mode == "exit" and new_mode == "entry" then
+        if count_connections(portaldata.source_ids) ~= 1 then
+            return nil
+        end
+
+        local source_id = next(portaldata.source_ids)
+        entry = State.get_portaldata_by_id(source_id)
+        exit = portaldata
+        if not (entry and entry.mode == "entry" and entry.target_ids
+                and count_connections(entry.target_ids) == 1 and entry.target_ids[exit.id]) then
+            return nil
+        end
+    else
+        return nil
+    end
+
+    if not (entry.shell and entry.shell.valid and exit.shell and exit.shell.valid) then
+        return nil
+    end
+
+    return entry, exit
+end
+
+--- 将已验证的一对入口→出口改为出口→入口，并重建双方索引。
+--- 同时清空旧方向索引和锁定记录，并为新的入口设置默认出口。
+local function reverse_pair_roles(entry, exit)
+    entry.mode = "exit"
+    exit.mode = "entry"
+    entry.target_ids = {}
+    entry.source_ids = {}
+    exit.target_ids = {}
+    exit.source_ids = {}
+    entry.paired_to_id = nil
+    exit.paired_to_id = nil
+    entry.locking_entry_id = nil
+    exit.locking_entry_id = nil
+    entry.default_exit_id = nil
+    exit.default_exit_id = entry.id
+
+    set_pair_link(exit, entry)
+end
+
 ---@param deps LogicDeps
 function Logic.init(deps)
     State    = deps.State
@@ -134,6 +216,63 @@ local function check_and_reset_logistics(portaldata)
         portaldata.ltn_enabled = false
     end
 end
+
+--- 根据当前模式解除此门的全部配对，并删除双方索引。
+--- 保留伙伴模式和伙伴的其他连接，然后更新默认出口、物流开关及 LTN 连接。
+local function disconnect_mode_connections(portaldata)
+    local partner_ids = {}
+    local linked_ids = {}
+
+    -- 先复制当前侧的关系 ID，再逐项删除双方记录。
+    if portaldata.mode == "entry" then
+        for target_id in pairs(portaldata.target_ids or {}) do
+            table.insert(linked_ids, target_id)
+        end
+
+        for _, target_id in ipairs(linked_ids) do
+            local target = State.get_portaldata_by_id(target_id)
+            if target then
+                if target.source_ids then
+                    target.source_ids[portaldata.id] = nil
+                end
+                if target.paired_to_id == portaldata.id then
+                    target.paired_to_id = nil
+                end
+                partner_ids[target.id] = target
+            end
+            portaldata.target_ids[target_id] = nil
+        end
+    elseif portaldata.mode == "exit" then
+        for source_id in pairs(portaldata.source_ids or {}) do
+            table.insert(linked_ids, source_id)
+        end
+
+        for _, source_id in ipairs(linked_ids) do
+            local source = State.get_portaldata_by_id(source_id)
+            if source then
+                if source.target_ids then
+                    source.target_ids[portaldata.id] = nil
+                end
+                if source.paired_to_id == portaldata.id then
+                    source.paired_to_id = nil
+                end
+                reconcile_default_exit(source)
+                partner_ids[source.id] = source
+            end
+            portaldata.source_ids[source_id] = nil
+        end
+    end
+
+    portaldata.paired_to_id = nil
+    for _, partner in pairs(partner_ids) do
+        check_and_reset_logistics(partner)
+        if script.active_mods["LogisticTrainNetwork"] and LTN and LTN.update_connection then
+            LTN.update_connection(portaldata, partner)
+        end
+    end
+    check_and_reset_logistics(portaldata)
+end
+
 -- ============================================================================
 -- 辅助函数：构建包含图标的富文本显示名称（通知展示用纯图标）
 -- ============================================================================
@@ -381,60 +520,33 @@ function Logic.set_mode(player_index, portal_id, mode, skip_sync)
         return
     end
 
-    -- [关键步骤] 切换模式前，必须清理旧的连接关系
-    -- 防止“带病上岗”导致数据拓扑错误
-    -- 检查 target_ids 表，而不再是 paired_to_id
-    if old_mode == "entry" and my_data.target_ids and next(my_data.target_ids) then
-        -- [多对多改造] 遍历所有目标，并逐个通知它们断开连接
-        for target_id, _ in pairs(my_data.target_ids) do
-            local target = State.get_portaldata_by_id(target_id)
-            if target then
-                if target.source_ids then
-                    target.source_ids[my_data.id] = nil
-                end
-                check_and_reset_logistics(target)
-            end
-        end
+    -- 先检查是否满足单配对反转条件；其他情况按旧模式解除原连接。
+    local entry, exit = get_single_reverse_pair(my_data, mode)
+    local changed_portals = { { portal = my_data, old_mode = old_mode } }
 
-        -- 清空整个目标列表
-        my_data.target_ids = {}
-
-    elseif old_mode == "exit" and my_data.source_ids then
-        -- 如果之前是出口，通知所有来源断开连接
-        for src_id, _ in pairs(my_data.source_ids) do
-            local src_data = State.get_portaldata_by_id(src_id)
-            if src_data then
-                src_data.paired_to_id = nil
-                -- 顺便把来源重置为中立，或者保持原样?
-                -- 建议保持原样或重置为中立。为了安全，重置为中立比较好。
-                -- 这里直接修改数据，不调用 set_mode 以免递归
-                src_data.mode = "neutral"
-                reconcile_default_exit(src_data)
-                -- 注意：这里简单处理了，实际上可能需要触发源端的GUI刷新
-            end
-            -- 检查刚刚被断开的来源
-            check_and_reset_logistics(src_data)
-        end
-        my_data.source_ids = {}
-        -- 清理互斥锁
+    -- 单配对反转会同时改变双方模式，因此两端都需要刷新。
+    if entry and exit then
+        local partner = (entry == my_data) and exit or entry
+        table.insert(changed_portals, { portal = partner, old_mode = partner.mode })
+        reverse_pair_roles(entry, exit)
+    else
+        -- 多配对、索引不完整或切换为中立时，只解除当前传送门的连接。
+        disconnect_mode_connections(my_data)
+        my_data.mode = mode
         my_data.locking_entry_id = nil
-
     end
 
-    -- 应用新模式
-    my_data.mode = mode
-    reconcile_default_exit(my_data)
+    -- 同步每个发生模式变化的传送门及其外部物流状态。
+    for _, change in ipairs(changed_portals) do
+        reconcile_default_exit(change.portal)
 
-    -- LTN 回调
-    if LTN and LTN.on_portal_mode_changed then
-        LTN.on_portal_mode_changed(my_data, old_mode)
+        if LTN and LTN.on_portal_mode_changed then
+            LTN.on_portal_mode_changed(change.portal, change.old_mode)
+        end
+
+        update_collider_state(change.portal)
+        Logic.refresh_station_limit(change.portal)
     end
-
-    -- 更新物理碰撞器
-    update_collider_state(my_data)
-
-    -- 刷新车站限制
-    Logic.refresh_station_limit(my_data)
 
     -- 消息提示
     if player then
@@ -445,6 +557,7 @@ function Logic.set_mode(player_index, portal_id, mode, skip_sync)
     refresh_all_guis()
 
     if CS2 and CS2.on_topology_changed then
+        -- 配对方向或角色发生变化后，刷新 CS2 使用的拓扑缓存。
         CS2.on_topology_changed()
     end
 end
@@ -461,55 +574,52 @@ function Logic.pair_portals(player_index, source_id, target_id)
         return
     end
 
-    -- 严格身份判定 (Strict Role Assignment)
+    -- 统一确定连接方向，后续只按“入口 source → 出口 target”写入关系。
     local final_source = source
     local final_target = target
 
-    -- 情况 1: 双方都是中立 (默认发起者为入口，目标为出口)
+    -- 双方中立时，发起者作为入口，目标作为出口。
     if source.mode == "neutral" and target.mode == "neutral" then
         final_source = source
         final_target = target
 
-        -- 情况 2: 只有一方是中立 (中立者必须服从已定型的一方)
+    -- 一方已有模式时，中立端采用相反角色。
     elseif source.mode == "neutral" or target.mode == "neutral" then
         local fixed = (source.mode ~= "neutral") and source or target
         local neutral = (source.mode == "neutral") and source or target
 
         if fixed.mode == "entry" then
-            -- 大哥是入口，那他必须是 Source，中立者是 Target (变出口)
+            -- 已有入口保持为 source，中立端作为出口。
             final_source = fixed
             final_target = neutral
         elseif fixed.mode == "exit" then
-            -- 大哥是出口，那他必须是 Target，中立者是 Source (变入口)
+            -- 已有出口保持为 target，中立端作为入口。
             final_source = neutral
             final_target = fixed
         end
 
-        -- 情况 3: 双方都有身份 (必须是一入一出)
+    -- 双方已有模式时，只接受入口和出口的组合，并在需要时调整方向。
     else
         if source.mode == "entry" and target.mode == "exit" then
             final_source = source
             final_target = target
         elseif source.mode == "exit" and target.mode == "entry" then
-            -- 纠正方向：入口 -> 出口
             final_source = target
             final_target = source
         else
-            -- 剩下的情况就是：入口配入口，或者出口配出口 -> 报错
+            -- 入口不能连接入口，出口也不能连接出口。
             player.print({ "messages.rift-rail-error-same-mode" })
             return
         end
     end
 
-    -- 应用判定结果
+    -- 后续检查和写入统一使用入口 source 与出口 target。
     source = final_source
     target = final_target
     source_id = source.id
     target_id = target.id
 
-    -- 配对上限检查
-    -- 此时 source 一定是入口，target 一定是出口，身份已确立，检查是准确的
-    -- 检查是否重复配对
+    -- 先检查重复配对和双方各自的连接上限。
     if source.target_ids and source.target_ids[target_id] then
         player.print({ "messages.rift-rail-error-already-paired" })
         return
@@ -529,49 +639,26 @@ function Logic.pair_portals(player_index, source_id, target_id)
         return
     end
 
-    -- 1. 验证源：经过交换后，source 必须是 入口 或 中立
+    -- 1. 验证入口不能是出口模式。
     if source.mode == "exit" then
-        -- 如果到了这里 source 还是 exit，说明是 Exit -> Exit，报错
         player.print({ "messages.rift-rail-error-source-is-exit" })
         return
     end
 
-    -- 2. 验证目标：经过交换后，target 必须是 出口 或 中立
+    -- 2. 验证出口不能是入口模式。
     if target.mode == "entry" then
-        -- 如果到了这里 target 是 entry，说明是 Entry -> Entry，报错
         player.print({ "messages.rift-rail-error-target-is-entry" })
         return
     end
 
-    -- 3. 执行连接 (不对称结构)
-    -- 源指向目标
-    -- 初始化 target_ids 表（如果不存在）
-    if not source.target_ids then
-        source.target_ids = {}
-    end
-    -- 将目标 ID 加入列表 (缓存实体ID)
-    source.target_ids[target_id] = {
-        custom_id = target_id,
-        unit_number = target.shell.unit_number,
-    }
+    -- 3. 写入入口和出口两侧的配对索引。
+    set_pair_link(source, target)
 
-    -- 目标记录源
-    if not target.source_ids then
-        target.source_ids = {}
-    end
-    target.source_ids[source_id] = {
-        custom_id = source_id,
-        unit_number = source.shell.unit_number,
-    }
-    -- 注意：目标 (Exit) 的 paired_to_id 保持为 nil，因为它不再指向单一对象
-
-    -- 4. 智能调整模式
-    -- 如果源是中立，自动切为入口
+    -- 4. 配对记录写入后，再将原本中立的两端设为入口或出口。
     if source.mode == "neutral" then
         Logic.set_mode(player_index, source_id, "entry", true)
     end
 
-    -- 如果目标是中立，自动切为出口
     if target.mode == "neutral" then
         Logic.set_mode(player_index, target_id, "exit", true)
     end
