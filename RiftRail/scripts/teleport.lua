@@ -709,15 +709,7 @@ function Teleport.process_transfer_step(entry_portaldata, exit_portaldata)
     -- =========================================================================
     -- 根据入口和出口的朝向决定使用哪种生成方式
     -- =========================================================================
-    local new_car, did_rotate = Factory.spawn_next_car_intelligently(
-        car,
-        entry_portaldata,
-        exit_portaldata,
-        spawn_pos,
-        geo,
-        expected_ori,
-        entry_portaldata.entry_car_prepared
-    )
+    local new_car, did_rotate = Factory.spawn_next_car_intelligently(car, entry_portaldata, exit_portaldata, spawn_pos, geo, expected_ori, entry_portaldata.entry_car_prepared)
 
     if not new_car then
         -- 克隆失败时在 teleport 侧保住旋转标记、下一节引用与首节引导车判定，解除堵塞后可直接续传
