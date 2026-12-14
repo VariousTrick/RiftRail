@@ -6,6 +6,22 @@
 > [EN] Note: This file is used to record every change during the unreleased development phase.
 > Rules: Append new changes to the very top (reverse chronological order), including the date, modified files, and details of the changes. You can write in any language (English, Chinese, etc.); others will use translation tools to read it.
 
+## 2026-12-14（v0.14.6 补充：修复控制核心 GUI 超长名称挤出改名按钮与撑大摄像头）
+
+**改动摘要**：限制控制核心界面左侧铭牌名称标签与右侧摄像头预览标题按钮的最大宽度并启用横向压缩，同时通过 Tooltip 保留完整名称展示。
+
+### 具体改动
+
+- `RiftRail/scripts/gui.lua`
+  - `GUI.build_display_name_flow` 为名称 `label` 设置 `horizontally_squashable = true`、`maximal_width = 240` 与 `tooltip = display_caption`，防止超长名称将改名铅笔按钮挤出左侧面板。
+  - `GUI.build_or_update` 与 `GUI.update_camera_preview` 为右侧预览列 `right_column` 和标题按钮 `title_btn` 限制 `maximal_width = 300` 与 `horizontally_squashable = true`，防止超长目标名称横向撑大摄像头区域，并在 `tooltip` 中展示完整目标名称与地表信息。
+- `RiftRail/changelog.txt`
+  - 在 `0.14.6` 的 `Bugfixes` 下补充说明（不修改 `RiftRail/info.json`）。
+
+### 验证
+
+- `luac -p` 与 `git diff --check` 通过；已通过 Factorio 游戏内实机测试。
+
 ## 2026-12-14（v0.14.6 补充：清理传送、时刻表与几何计算低风险冗余代码）
 
 **改动摘要**：逐项完成 `doc/FUTURE_MAINTENANCE_CN.md` 中“后续可做的低风险整理”全部 9 条清理，移除不可达分支、重复辅助函数与调用方已保证的重复判空，并同步更新 `0.14.6` 更新日志。
