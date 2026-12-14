@@ -136,6 +136,24 @@ function Schedule.copy_schedule(old_train, new_train, entry_portal_station_name,
     return safe_interrupt_names
 end
 
+--- 判断时刻表条目是否为引擎因缺货误判强塞的假中断临时站。
+---@param record table|nil
+---@param entry_station_name string|nil
+---@param safe_set table|nil
+---@return boolean
+local function is_fake_interrupt(record, entry_station_name, safe_set)
+    if not (record and record.temporary and not record.rail and record.station) then
+        return false
+    end
+    if record.station == entry_station_name then
+        return false
+    end
+    if safe_set and safe_set[record.station] then
+        return false
+    end
+    return true
+end
+
 --- 轻量版指针拨正：传送过程中每节车厢拼接后调用。
 --- 检测当前时刻表指针是否落在了因缺货强插的假中断临时站上，如果是，
 --- 则向后扫描找到第一个合法的真实站点并跳转过去。
@@ -163,21 +181,7 @@ function Schedule.snap_pointer_past_interrupt(train, entry_station_name, safe_se
     local current_index = sched.current
     local current_record = records[current_index]
 
-    -- 判断当前站是否为假中断临时站
-    local function is_fake_interrupt(record)
-        if not (record and record.temporary and not record.rail and record.station) then
-            return false
-        end
-        if record.station == entry_station_name then
-            return false
-        end
-        if safe_set and safe_set[record.station] then
-            return false
-        end
-        return true
-    end
-
-    if not is_fake_interrupt(current_record) then
+    if not is_fake_interrupt(current_record, entry_station_name, safe_set) then
         return false
     end
 
@@ -187,7 +191,7 @@ function Schedule.snap_pointer_past_interrupt(train, entry_station_name, safe_se
     for offset = 1, n do
         local probe = (current_index - 1 + offset) % n + 1
         local record = records[probe]
-        if not is_fake_interrupt(record) then
+        if not is_fake_interrupt(record, entry_station_name, safe_set) then
             target_index = probe
             break
         end
@@ -227,25 +231,11 @@ function Schedule.cleanup_interrupt_garbage(train, entry_station_name, safe_set)
     local current_index = sched.current
     local removed_count = 0
 
-    -- 判断当前站是否为假中断临时站
-    local function is_fake_interrupt(record)
-        if not (record and record.temporary and not record.rail and record.station) then
-            return false
-        end
-        if record.station == entry_station_name then
-            return false
-        end
-        if safe_set and safe_set[record.station] then
-            return false
-        end
-        return true
-    end
-
     -- 倒序遍历，避免 table.remove 执行后数组下标前移导致跳跃漏查
     for i = #records, 1, -1 do
         local record = records[i]
         -- 判别条件：是由引擎生成的假中断站（不在白名单中）
-        if is_fake_interrupt(record) then
+        if is_fake_interrupt(record, entry_station_name, safe_set) then
             table.remove(records, i)
             removed_count = removed_count + 1
             -- 只有当被删的站严格在当前指针之前，指针才需要向前移动以保持对齐。
