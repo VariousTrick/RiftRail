@@ -20,9 +20,6 @@ function Schedule.copy_schedule(old_train, new_train, entry_portal_station_name,
     end
 
     local schedule_old = old_train.get_schedule()
-    if not schedule_old then
-        return
-    end
 
     -- 获取旧时刻表的副本
     local records = schedule_old.get_records()
@@ -169,9 +166,6 @@ function Schedule.snap_pointer_past_interrupt(train, entry_station_name, safe_se
     end
 
     local sched = train.get_schedule()
-    if not sched then
-        return false
-    end
 
     local records = sched.get_records()
     if not records or #records == 0 then
@@ -219,9 +213,6 @@ function Schedule.cleanup_interrupt_garbage(train, entry_station_name, safe_set)
     end
 
     local sched = train.get_schedule()
-    if not sched then
-        return false
-    end
 
     local records = sched.get_records()
     if not records or #records == 0 then
@@ -251,10 +242,7 @@ function Schedule.cleanup_interrupt_garbage(train, entry_station_name, safe_set)
         return false
     end
 
-    -- 安全钳制：防止索引越界
-    if current_index < 1 then
-        current_index = 1
-    end
+    -- 安全钳制：防止删除尾站后索引越界
     if current_index > #records then
         current_index = 1
     end

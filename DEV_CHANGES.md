@@ -6,6 +6,31 @@
 > [EN] Note: This file is used to record every change during the unreleased development phase.
 > Rules: Append new changes to the very top (reverse chronological order), including the date, modified files, and details of the changes. You can write in any language (English, Chinese, etc.); others will use translation tools to read it.
 
+## 2026-12-14（v0.14.6 补充：清理传送、时刻表与几何计算低风险冗余代码）
+
+**改动摘要**：逐项完成 `doc/FUTURE_MAINTENANCE_CN.md` 中“后续可做的低风险整理”全部 9 条清理，移除不可达分支、重复辅助函数与调用方已保证的重复判空，并同步更新 `0.14.6` 更新日志。
+
+### 具体改动
+
+- `RiftRail/scripts/teleport.lua`
+  - `select_target_exit` 移除恒为真的 `if not train_target_portal` 包裹层，以及排队流程下不可达的 `entry_car` 回退读取。
+  - `process_rebuild_collider` 去掉重复的 `portaldata.children` 判空；`Teleport.has_active_work` 移除不可达的 `if not storage` 检查。
+- `RiftRail/scripts/schedule.lua`
+  - 将 `snap_pointer_past_interrupt` 与 `cleanup_interrupt_garbage` 中重复定义的 `is_fake_interrupt` 提升为模块级共用函数。
+  - 移除 `copy_schedule`、`snap_pointer_past_interrupt`、`cleanup_interrupt_garbage` 中 3 处 `get_schedule()` 空值检查（保留 `train.valid` 与 `get_records()` 判空），并移除 `cleanup_interrupt_garbage` 中不可达的 `current_index < 1` 钳制。
+- `RiftRail/scripts/teleport_system/teleport_factory.lua`
+  - 内部局部函数 `transfer_driver` 移除与调用点重复的来源/克隆实体判空，保留司机对象校验。
+- `RiftRail/scripts/teleport_system/teleport_math.lua`
+  - `calculate_speed_sign` 与 `get_carriage_radius` 移除与调用方重复的实体/参数判空（保留 `rail_front/rail_back` 与旧存档 `blocker_position` 回退）。
+- `doc/FUTURE_MAINTENANCE_CN.md` & `RiftRail/changelog.txt`
+  - 勾选“后续可做的低风险整理”全部条目；在 `changelog.txt` 的 `0.14.6` 下补充迁移修复说明并将日期更新为 `2026-12-14`（不修改 `RiftRail/info.json`）。
+
+### 验证
+
+- 全项目 `.lua` 文件 `luac -p` 语法检查与 `git diff --check` 通过。
+- 离线 `lua -e` 单元测试通过（覆盖提升后的 `is_fake_interrupt`、无时刻表列车空记录、`transfer_driver`、`calculate_speed_sign` 与 `get_carriage_radius`）。
+- 已通过 Factorio 游戏内实机测试（含无时刻表列车传送验证）。
+
 ## 2026-12-10（v0.14.6 补充：迁移日志去误报与子系统所有权整理）
 
 **改动摘要**：消除空存档/无改动时仍打印的迁移日志，并将 CS2 拓扑重置、销毁追踪重建归还给各自子系统模块，同时修复 `active_teleporter_list` 的旧档补全顺序问题。

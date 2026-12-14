@@ -9,15 +9,15 @@
 - [x] 在 [teleport.lua](../RiftRail/scripts/teleport.lua) 的 `select_target_exit` 中，前面已经对有效的 `train_target_portal` 提前返回，因此后面的 `if not train_target_portal` 条件恒为真，可以直接读取入口电路信号。
 - [x] 在 `process_rebuild_collider` 中，`portaldata.children` 已在前面保证为表；后续 `if new_collider and portaldata.children` 可保留 `new_collider` 检查并去掉重复的 `portaldata.children` 检查。
 - [x] `Teleport.has_active_work` 对运行时全局 `storage` 的空值检查通常不可达。若以后整理该函数，可移除；这不是性能热点。
-- [ ] `select_target_exit` 从队列流程调用时，列车由有效的 `waiting_car` 持有，`entry_car` 回退读取在正常状态下不会用到。删除前应再次确认所有调用点和入口会话状态不变量。
+- [x] `select_target_exit` 从队列流程调用时，列车由有效的 `waiting_car` 持有，`entry_car` 回退读取在正常状态下不会用到。删除前应再次确认所有调用点和入口会话状态不变量。
 
 ### 时刻表与内部工具
 
-- [ ] [schedule.lua](../RiftRail/scripts/schedule.lua) 中，`Schedule.copy_schedule`、`snap_pointer_past_interrupt` 和 `cleanup_interrupt_garbage` 对 `get_schedule()` 的空值检查可依据 Factorio 2.x API 的非空返回类型考虑移除。保留对 `train.valid` 的检查；`get_records()` 的检查与此不是同一回事，不应一并删除。
+- [x] [schedule.lua](../RiftRail/scripts/schedule.lua) 中，`Schedule.copy_schedule`、`snap_pointer_past_interrupt` 和 `cleanup_interrupt_garbage` 对 `get_schedule()` 的空值检查可依据 Factorio 2.x API 的非空返回类型考虑移除。保留对 `train.valid` 的检查；`get_records()` 的检查与此不是同一回事，不应一并删除。
 - [x] `snap_pointer_past_interrupt` 和 `cleanup_interrupt_garbage` 各自定义了一份相同的 `is_fake_interrupt` 局部函数。以后可提到模块级共用，减少重复定义。
-- [ ] `cleanup_interrupt_garbage` 中 `current_index < 1` 的钳制，在有效且非空的时刻表上通常不可达；若确认索引始终来自有效的 `sched.current`，可随整理移除。`copy_schedule` 还接受 `override_index`，应单独确认调用方后再决定是否保留其钳制。
+- [x] `cleanup_interrupt_garbage` 中 `current_index < 1` 的钳制，在有效且非空的时刻表上通常不可达；若确认索引始终来自有效的 `sched.current`，可随整理移除。`copy_schedule` 还接受 `override_index`，应单独确认调用方后再决定是否保留其钳制。
 - [x] [teleport_factory.lua](../RiftRail/scripts/teleport_system/teleport_factory.lua) 的 `transfer_driver` 会重复检查来源和克隆实体是否有效。其当前调用发生在来源车厢已验证且克隆成功之后；若确认函数没有其他调用点，可移除这两项重复检查，但保留司机对象本身的类型和有效性判断。
-- [ ] [teleport_math.lua](../RiftRail/scripts/teleport_system/teleport_math.lua) 中 `calculate_speed_sign`、`get_carriage_radius` 的实体有效性检查可能与当前调用方重复。只有在确认全部调用点都已建立相同前置条件后，才考虑移除。
+- [x] [teleport_math.lua](../RiftRail/scripts/teleport_system/teleport_math.lua) 中 `calculate_speed_sign`、`get_carriage_radius` 的实体有效性检查可能与当前调用方重复。只有在确认全部调用点都已建立相同前置条件后，才考虑移除。
 
 ## 需要满足条件后再做的优化
 

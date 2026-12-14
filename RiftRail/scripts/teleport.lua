@@ -310,14 +310,8 @@ local function select_target_exit(entry_portaldata)
         return cached_target
     end
 
-    -- A. 获取列车对象
-    local train = nil
-    if entry_portaldata.waiting_car and entry_portaldata.waiting_car.valid then
-        train = entry_portaldata.waiting_car.train
-    end
-    if not train and entry_portaldata.entry_car and entry_portaldata.entry_car.valid then
-        train = entry_portaldata.entry_car.train
-    end
+    -- A. 获取列车对象（select_target_exit 仅在排队阶段调用，waiting_car 已前置校验有效）
+    local train = entry_portaldata.waiting_car and entry_portaldata.waiting_car.valid and entry_portaldata.waiting_car.train or nil
 
     -- [优先级 1] 列车时刻表信号
     if train then
