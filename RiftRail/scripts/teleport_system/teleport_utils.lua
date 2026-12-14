@@ -106,20 +106,27 @@ function TeleportUtils.collect_gui_watchers(train)
 end
 
 -- =================================================================================
--- 精准恢复 GUI 到指定车厢实体
+-- 精准恢复 GUI 到指定车厢实体（仅恢复当前仍在查看旧车厢的玩家）
 -- =================================================================================
----@param watchers table 玩家对象列表 / List of player objects
----@param entity LuaEntity 新生成的车厢实体 / Newly created carriage entity
-function TeleportUtils.reopen_car_gui(watchers, entity)
-    if not (watchers and entity and entity.valid) then
-        return
+---@param watchers LuaPlayer[] 玩家对象列表 / List of player objects
+---@param old_entity LuaEntity 旧车厢实体 / Old carriage entity
+---@param new_entity LuaEntity 新生成的车厢实体 / Newly created carriage entity
+---@param restored_guis table|nil 已恢复列表，用于追加 { player, entity }
+---@return table|nil restored_guis
+function TeleportUtils.reopen_car_gui(watchers, old_entity, new_entity, restored_guis)
+    if not (watchers and new_entity and new_entity.valid) then
+        return restored_guis
     end
 
     for _, p in ipairs(watchers) do
-        if p.valid then
-            p.opened = entity
+        if p.valid and p.opened == old_entity then
+            p.opened = new_entity
+            restored_guis = restored_guis or {}
+            table.insert(restored_guis, { player = p, entity = new_entity })
         end
     end
+
+    return restored_guis
 end
 
 -- =================================================================================

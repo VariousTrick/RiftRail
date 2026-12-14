@@ -22,6 +22,8 @@
   - 内部局部函数 `transfer_driver` 移除与调用点重复的来源/克隆实体判空，保留司机对象校验。
 - `RiftRail/scripts/teleport_system/teleport_math.lua`
   - `calculate_speed_sign` 与 `get_carriage_radius` 移除与调用方重复的实体/参数判空（保留 `rail_front/rail_back` 与旧存档 `blocker_position` 回退）。
+- `RiftRail/scripts/teleport_system/teleport_utils.lua` & `RiftRail/scripts/teleport.lua`
+  - `reopen_car_gui` 增加 `p.opened == old_entity` 校验并合并 `restored_guis` 记录，避免传送中途已关闭或切换界面的玩家被强行弹回车厢窗口，同时省去一次重复遍历。
 - `doc/FUTURE_MAINTENANCE_CN.md` & `RiftRail/changelog.txt`
   - 勾选“后续可做的低风险整理”全部条目；在 `changelog.txt` 的 `0.14.6` 下补充迁移修复说明并将日期更新为 `2026-12-14`（不修改 `RiftRail/info.json`）。
 

@@ -741,20 +741,16 @@ function Teleport.process_transfer_step(entry_portaldata, exit_portaldata)
         exit_portaldata.safe_interrupt_names = safe_set
     end
 
-    -- 立即恢复查看这节车厢的玩家界面
+    -- 立即恢复仍在查看这节旧车厢的玩家界面，并记录成功恢复名单供收尾刷新
     if entry_portaldata.gui_map then
         local watchers = entry_portaldata.gui_map[old_car_id]
         if watchers then
-            TeleportUtils.reopen_car_gui(watchers, new_car)
-
-            -- 记录成功恢复的玩家和对应的新车厢
-            entry_portaldata.restored_guis = entry_portaldata.restored_guis or {}
-            for _, p in ipairs(watchers) do
-                if p.valid then
-                    table.insert(entry_portaldata.restored_guis, { player = p, entity = new_car })
-                end
-            end
-
+            entry_portaldata.restored_guis = TeleportUtils.reopen_car_gui(
+                watchers,
+                car,
+                new_car,
+                entry_portaldata.restored_guis
+            )
             -- 恢复后从表中移除，释放内存
             entry_portaldata.gui_map[old_car_id] = nil
         end
