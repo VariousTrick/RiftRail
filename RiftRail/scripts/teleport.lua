@@ -310,21 +310,13 @@ local function select_target_exit(entry_portaldata)
         return cached_target
     end
 
-    -- A. 获取列车对象
-    local train = nil
-    if entry_portaldata.waiting_car and entry_portaldata.waiting_car.valid then
-        train = entry_portaldata.waiting_car.train
-    end
-    if not train and entry_portaldata.entry_car and entry_portaldata.entry_car.valid then
-        train = entry_portaldata.entry_car.train
-    end
+    -- A. 获取列车对象（select_target_exit 仅在排队阶段调用，waiting_car 已前置校验有效）
+    local train = entry_portaldata.waiting_car and entry_portaldata.waiting_car.valid and entry_portaldata.waiting_car.train or nil
 
     -- [优先级 1] 列车时刻表信号
-    local train_target_id = nil
-    local train_target_portal = nil
     if train then
-        train_target_id = get_circuit_go_to_id(train)
-        train_target_portal = resolve_valid_target(entry_portaldata, train_target_id)
+        local train_target_id = get_circuit_go_to_id(train)
+        local train_target_portal = resolve_valid_target(entry_portaldata, train_target_id)
         if train_target_portal then
             return train_target_portal
         end
@@ -335,10 +327,7 @@ local function select_target_exit(entry_portaldata)
     end
 
     -- [优先级 2] 入口电路信号（列车信号不存在或无效时尝试）
-    local entry_target_id = nil
-    if not train_target_portal then
-        entry_target_id = get_entry_circuit_go_to_id(entry_portaldata)
-    end
+    local entry_target_id = get_entry_circuit_go_to_id(entry_portaldata)
 
     local entry_target_portal = resolve_valid_target(entry_portaldata, entry_target_id)
     if entry_target_portal then
@@ -752,20 +741,16 @@ function Teleport.process_transfer_step(entry_portaldata, exit_portaldata)
         exit_portaldata.safe_interrupt_names = safe_set
     end
 
-    -- 立即恢复查看这节车厢的玩家界面
+    -- 立即恢复仍在查看这节旧车厢的玩家界面，并记录成功恢复名单供收尾刷新
     if entry_portaldata.gui_map then
         local watchers = entry_portaldata.gui_map[old_car_id]
         if watchers then
-            TeleportUtils.reopen_car_gui(watchers, new_car)
-
-            -- 记录成功恢复的玩家和对应的新车厢
-            entry_portaldata.restored_guis = entry_portaldata.restored_guis or {}
-            for _, p in ipairs(watchers) do
-                if p.valid then
-                    table.insert(entry_portaldata.restored_guis, { player = p, entity = new_car })
-                end
-            end
-
+            entry_portaldata.restored_guis = TeleportUtils.reopen_car_gui(
+                watchers,
+                car,
+                new_car,
+                entry_portaldata.restored_guis
+            )
             -- 恢复后从表中移除，释放内存
             entry_portaldata.gui_map[old_car_id] = nil
         end
@@ -994,7 +979,7 @@ local function process_rebuild_collider(portaldata)
     end
 
     -- 4. 将新碰撞器同步回 children 列表
-    if new_collider and portaldata.children then
+    if new_collider then
         if new_collider.unit_number then
             storage.collider_to_portal[new_collider.unit_number] = portaldata.unit_number
         end
@@ -1136,9 +1121,6 @@ end
 --- 用于 control.lua 动态开关 on_tick 注册，避免空转轮询。
 ---@return boolean has_work 是否存在活跃任务
 function Teleport.has_active_work()
-    if not storage then
-        return false
-    end
     local list = storage.active_teleporter_list
     return list ~= nil and #list > 0
 end

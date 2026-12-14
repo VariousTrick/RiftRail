@@ -37,11 +37,6 @@ TeleportMath.GEOMETRY = {
 ---@param select_portal PortalData 参考传送门 / Reference portal
 ---@return integer 1 代表逻辑正向 (Front更远), -1 代表逻辑反向 (Back更远)。/ 1 for forward, -1 for backward
 function TeleportMath.calculate_speed_sign(train, select_portal)
-    -- 安全检查：如果输入无效，默认返回正向
-    if not (train and train.valid and select_portal) then
-        return 1
-    end
-
     -- 使用缓存，并为旧存档/克隆体提供懒加载
     local origin_pos = select_portal.blocker_position
 
@@ -200,14 +195,7 @@ end
 ---@param entity LuaEntity 实体 / Entity
 ---@return number radius 外界圆半径 / Circumscribed circle radius
 function TeleportMath.get_carriage_radius(entity)
-    if not (entity and entity.valid) then
-        return 2.8
-    end -- 兜底，假定原版半长2.4，半宽0.6 -> 外接圆半径约2.47
     local box = entity.bounding_box
-    if not box or not box.left_top or not box.right_bottom then
-        return 2.8
-    end
-
     local width = box.right_bottom.x - box.left_top.x
     local height = box.right_bottom.y - box.left_top.y
     local half_w = width * 0.5

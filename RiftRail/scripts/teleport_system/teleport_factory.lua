@@ -17,19 +17,17 @@ end
 -- 司机转移函数 (处理玩家和NPC两种情况)
 -- =================================================================================
 local function transfer_driver(old_entity, new_entity)
-    if not (old_entity and old_entity.valid and new_entity and new_entity.valid) then
+    local driver = old_entity.get_driver()
+    if not driver then
         return
     end
 
-    local driver = old_entity.get_driver()
-    if driver then
-        old_entity.set_driver(nil)
-        if driver.object_name == "LuaPlayer" then
-            new_entity.set_driver(driver)
-        elseif driver.valid and driver.teleport then
-            driver.teleport(new_entity.position, new_entity.surface)
-            new_entity.set_driver(driver)
-        end
+    old_entity.set_driver(nil)
+    if driver.object_name == "LuaPlayer" then
+        new_entity.set_driver(driver)
+    elseif driver.valid and driver.teleport then
+        driver.teleport(new_entity.position, new_entity.surface)
+        new_entity.set_driver(driver)
     end
 end
 
