@@ -147,8 +147,15 @@ function GUI.build_display_name_flow(parent_flow, my_data)
     -- 2. 拼接: [图标] 名字 (ID: xx)
     local display_caption = icon_str .. my_data.name .. " (ID: " .. my_data.id .. ")"
 
-    -- 3. 创建 Label
-    parent_flow.add({ type = "label", caption = display_caption, style = "bold_label" })
+    -- 3. 创建 Label（限制最大宽度并允许横向压缩，避免超长名称把改名按钮挤出左侧面板）
+    local name_label = parent_flow.add({
+        type = "label",
+        caption = display_caption,
+        tooltip = display_caption,
+        style = "bold_label",
+    })
+    name_label.style.horizontally_squashable = true
+    name_label.style.maximal_width = 240
 
     -- 4. 改名笔
     parent_flow.add({
@@ -707,19 +714,23 @@ function GUI.build_or_update(player, entity)
 
             local right_column = content_flow.add({ type = "flow", direction = "vertical" })
             right_column.style.vertically_stretchable = true
+            right_column.style.maximal_width = 300
 
             local is_paired = (dropdown_is_paired[selected_idx] == true)
+            local partner_title = partner.name .. " [" .. partner.shell.surface.name .. "]"
 
-            -- 上半部独立的标题按钮
+            -- 上半部独立的标题按钮（限制最大宽度，避免超长名称横向撑大摄像头区域）
             local title_btn = right_column.add({
                 type = "button",
                 name = "rift_rail_remote_view_button",
-                caption = partner.name .. " [" .. partner.shell.surface.name .. "]",
-                tooltip = is_paired and { "gui.rift-rail-btn-view" } or "",
+                caption = partner_title,
+                tooltip = is_paired and { "", partner_title, "\n", { "gui.rift-rail-btn-view" } } or partner_title,
                 style = "list_box_item",
                 enabled = is_paired,
             })
             title_btn.style.horizontally_stretchable = true
+            title_btn.style.horizontally_squashable = true
+            title_btn.style.maximal_width = 300
             title_btn.style.font = "default-bold"
             title_btn.style.horizontal_align = "center"
             title_btn.style.minimal_height = 28
@@ -1161,14 +1172,15 @@ function GUI.update_camera_preview(player, frame, target_id)
     end
 
     -- 4. 直接修改属性（无闪烁切换）
-    title_btn.caption = partner.name .. " [" .. partner.shell.surface.name .. "]"
+    local partner_title = partner.name .. " [" .. partner.shell.surface.name .. "]"
+    title_btn.caption = partner_title
 
-    -- 同步更新按钮的可点击状态（防瞎点）
+    -- 同步更新按钮的可点击状态（防瞎点）与完整名称提示
     local dropdown = find_element_recursively(frame, "rift_rail_target_dropdown")
     if dropdown and dropdown.tags and dropdown.tags.is_paired_map then
         local is_paired = (dropdown.tags.is_paired_map[dropdown.selected_index] == true)
         title_btn.enabled = is_paired
-        title_btn.tooltip = is_paired and { "gui.rift-rail-btn-view" } or ""
+        title_btn.tooltip = is_paired and { "", partner_title, "\n", { "gui.rift-rail-btn-view" } } or partner_title
     end
 
     -- 修改摄像头视角
